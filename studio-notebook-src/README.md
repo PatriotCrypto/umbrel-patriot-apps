@@ -64,6 +64,7 @@ across songs.
   tracks; a free Spotify API key lets it read all of them.
   Sync is the only time the app goes online.
 - The five words and the five lines you use most, on the Desk.
+- Highlights: mark the selected words, or the line the cursor is on, as Needs work, Rewrite or Keeper. They move with the text as you edit, "Next to fix" jumps to the next one, and they are not printed.
 
 ## What it does not do
 

@@ -7,7 +7,7 @@ services:
       APP_PORT: 3983
 
   web:
-    image: ghcr.io/patriotcrypto/studio-notebook:0.2.3@sha256:d139ed2de10982c05ec2061ca04855383d6e418bf584d9f677ad9e0f407e4672
+    image: ghcr.io/patriotcrypto/studio-notebook:0.3.0@sha256:0cf8b2b297513cc56ebe7a414225fdb8afec1f0fff155e9535365ef3fddaac32
     user: "1000:1000"
     init: true
     restart: on-failure

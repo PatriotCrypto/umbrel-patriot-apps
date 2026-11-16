@@ -1,6 +1,7 @@
 /* One song: lyric sheet, notes, takes, release and versions. */
 import { h, api, toast, fail, confirmBox, promptBox, dialog, copyText, STATUS_LABEL, day, ago, size, debounce } from './util.js';
 import { wordPanel } from './wordtools.js';
+import { MARK_KINDS, MARK_LABEL, shiftMarks, applyMark, markTarget, countMarks } from './marks.js';
 
 const TABS = [['lyrics', 'Lyrics'], ['notes', 'Notes'], ['takes', 'Art and takes'], ['release', 'Release'], ['versions', 'Versions']];
 const SECTIONS = ['Verse', 'Pre-Chorus', 'Chorus', 'Hook', 'Bridge', 'Intro', 'Outro'];
@@ -129,6 +130,8 @@ export async function songView(app, id, tabName) {
   function lyricsTab() {
     let mode = pref('sn.hl', 'ends');
     let showSyl = pref('sn.syl', '1') === '1';
+    let showMarks = pref('sn.marks', '1') === '1';
+    let prevText = song.lyrics;
     let sel = [song.lyrics.length, song.lyrics.length];
     const ta = h('textarea', { class: 'ink', spellcheck: 'true', autocapitalize: 'sentences', 'aria-label': 'Lyrics', placeholder: 'Start writing. Section names go in brackets, like [Verse 1].' });
     ta.value = song.lyrics;
@@ -228,12 +231,26 @@ export async function songView(app, id, tabName) {
       return colors;
     }
 
+    /* Which highlight colour covers each character of a line (null when the line has none). */
+    function lineMarks(base, len) {
+      let arr = null;
+      for (const m of song.marks || []) {
+        if (m.b <= base || m.a >= base + len) continue;
+        arr = arr || new Array(len).fill(null);
+        for (let j = Math.max(m.a, base) - base; j < Math.min(m.b, base + len) - base; j++) arr[j] = m.c;
+      }
+      return arr;
+    }
+
     function paint() {
       const lines = ta.value.split('\n');
       const colors = colorize(lines);
       const frag = document.createDocumentFragment();
       let syllables = 0;
+      let base = 0;
       lines.forEach((line, i) => {
+        const offset = base;
+        base += line.length + 1;
         const a = cache.get(line);
         const tag = isTag(line);
         const row = h('div', { class: 'ln' + (tag ? ' tag' : '') });
@@ -242,7 +259,33 @@ export async function songView(app, id, tabName) {
           if (showSyl && a.syl) row.append(h('span', { class: 'syl' }, a.syl));
         }
         const c = colors[i];
-        if (c && a) {
+        let lm = showMarks ? lineMarks(offset, line.length) : null;
+        if (lm) {
+          // a highlight that covers the whole line becomes a band behind the row; the rest stay on the words
+          let f = 0, l = line.length - 1;
+          while (f <= l && /\s/.test(line[f])) f++;
+          while (l >= f && /\s/.test(line[l])) l--;
+          const k = lm[f];
+          if (k && lm.slice(f, l + 1).every((x) => x === k)) {
+            row.classList.add('lm', 'm-' + k);
+            lm = lm.map((x, j) => (j >= f && j <= l ? null : x));
+            if (lm.every((x) => !x)) lm = null;
+          }
+        }
+        if (lm) {
+          // a highlighted line: split it where the highlight or the rhyme colour changes
+          const rc = new Array(line.length).fill(null);
+          if (c && a) a.toks.forEach((t, k) => { if (c.has(k)) for (let j = t[0]; j < t[1] && j < line.length; j++) rc[j] = c.get(k); });
+          let j = 0;
+          while (j < line.length) {
+            let e = j + 1;
+            while (e < line.length && lm[e] === lm[j] && rc[e] === rc[j]) e++;
+            const piece = line.slice(j, e);
+            if (lm[j] || rc[j] !== null) row.append(h('span', { class: ((lm[j] ? 'mk m-' + lm[j] : '') + (rc[j] !== null ? ' hl c' + rc[j] : '')).trim() }, piece));
+            else row.append(piece);
+            j = e;
+          }
+        } else if (c && a) {
           let at = 0;
           a.toks.forEach((t, k) => {
             if (!c.has(k)) return;
@@ -251,7 +294,7 @@ export async function songView(app, id, tabName) {
             at = t[1];
           });
           row.append(line.slice(at));
-        } else row.append(line || '​');
+        } else row.append(line || '\u200b');
         frag.append(row);
       });
       back.replaceChildren(frag);
@@ -264,6 +307,7 @@ export async function songView(app, id, tabName) {
         h('span', { class: over ? 'over' : '' }, limit > 0 ? `${text.length.toLocaleString()} / ${limit.toLocaleString()} characters` : `${text.length.toLocaleString()} characters`),
         over ? h('span', { class: 'over' }, `${(text.length - limit).toLocaleString()} over the limit`) : null,
         h('span', null, `${wordsN.toLocaleString()} words`), h('span', null, `${linesN} lines`), h('span', null, `${syllables.toLocaleString()} syllables`)].filter(Boolean));
+      drawLegend();
       meter.classList.toggle('hide', !(limit > 0));
       meter.classList.toggle('over', over);
       meterBar.style.width = limit > 0 ? Math.min(100, (text.length / limit) * 100) + '%' : '0';
@@ -282,7 +326,11 @@ export async function songView(app, id, tabName) {
     }, 280);
 
     function onInput() {
-      change({ lyrics: ta.value });
+      const next = ta.value;
+      const before = song.marks || [];
+      const marks = shiftMarks(prevText, next, before);
+      prevText = next;
+      change(before.length || marks.length ? { lyrics: next, marks } : { lyrics: next });
       paint();
       analyze();
     }
@@ -321,6 +369,43 @@ export async function songView(app, id, tabName) {
     drawSeg();
     const sylBtn = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(showSyl), onclick: () => { showSyl = !showSyl; setPref('sn.syl', showSyl ? '1' : '0'); sylBtn.setAttribute('aria-pressed', String(showSyl)); paint(); } }, 'Syllable counts');
 
+    /* Highlights: mark the selected words, or the line the cursor is on. */
+    function mark(kind) {
+      const target = markTarget(ta.value, ta.selectionStart, ta.selectionEnd);
+      if (!target) return toast('Select some words, or put the cursor on a lyric line first', true);
+      if (!showMarks) { showMarks = true; setPref('sn.marks', '1'); drawShowBtn(); }
+      change({ marks: applyMark(song.marks || [], target[0], target[1], kind) });
+      paint();
+    }
+    function nextToFix() {
+      const todo = (song.marks || []).filter((m) => m.c !== 'keep').sort((x, y) => x.a - y.a);
+      if (!todo.length) return toast('Nothing is marked to fix');
+      if (!showMarks) { showMarks = true; setPref('sn.marks', '1'); drawShowBtn(); paint(); }
+      const here = ta.selectionStart;
+      const next = todo.find((m) => m.a > here) || todo[0];
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(next.a, next.b);
+      sel = [next.a, next.b];
+      const row = back.children[ta.value.slice(0, next.a).split('\n').length - 1];
+      if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    const markBtns = MARK_KINDS.map((k) => h('button', {
+      class: 'chip mkbtn m-' + k, type: 'button', title: `Highlight the selected words, or the whole line, as: ${MARK_LABEL[k]}. Tap again to take it off.`,
+      onmousedown: (e) => e.preventDefault(), onclick: () => mark(k),
+    }, MARK_LABEL[k]));
+    const clearMark = h('button', { class: 'chip', type: 'button', title: 'Take the highlight off the selected words or the line', onmousedown: (e) => e.preventDefault(), onclick: () => mark(null) }, 'Clear');
+    const nextBtn = h('button', { class: 'chip', type: 'button', onmousedown: (e) => e.preventDefault(), onclick: nextToFix }, 'Next to fix');
+    const showBtn = h('button', { class: 'chip', type: 'button', onclick: () => { showMarks = !showMarks; setPref('sn.marks', showMarks ? '1' : '0'); drawShowBtn(); paint(); } }, 'Show highlights');
+    function drawShowBtn() { showBtn.setAttribute('aria-pressed', String(showMarks)); }
+    drawShowBtn();
+    const legend = h('span', { class: 'small mute mklegend', 'aria-live': 'polite' });
+    function drawLegend() {
+      const n = countMarks(song.marks || []);
+      const parts = [n.work && `${n.work} need work`, n.redo && `${n.redo} to rewrite`, n.keep && `${n.keep} ${n.keep === 1 ? 'keeper' : 'keepers'}`].filter(Boolean);
+      legend.textContent = parts.join(' · ');
+    }
+    const toolbar3 = h('div', { class: 'toolbar marks', role: 'group', 'aria-label': 'Highlights' }, h('span', { class: 'small mute' }, 'Highlight'), markBtns, clearMark, nextBtn, showBtn, legend);
+
     const toolbar = h('div', { class: 'toolbar scroll' },
       SECTIONS.map((s) => h('button', { class: 'chip', type: 'button', onclick: () => addSection(s) }, '+ ' + s)));
     const toolbar2 = h('div', { class: 'toolbar' }, hlSeg, sylBtn, lookBtn,
@@ -330,7 +415,7 @@ export async function songView(app, id, tabName) {
     analyze();
     drawCollected();
     return h('div', { class: 'write' },
-      h('div', null, toolbar, toolbar2,
+      h('div', null, toolbar, toolbar2, toolbar3,
         h('div', { class: 'sheet' }, h('div', { class: 'sheet-inner' }, back, ta)),
         meter, counts, collectedEl),
       side, fab);
@@ -503,7 +588,7 @@ export async function songView(app, id, tabName) {
       try {
         await flush();
         await api(`/api/songs/${id}/versions`, { method: 'POST', body: { label: 'Before going back to an earlier version' } });
-        change({ lyrics: v.lyrics });
+        change({ lyrics: v.lyrics, marks: [] });
         await flush();
         tab = 'lyrics'; drawTabs(); drawBody();
         toast('Went back to that version');

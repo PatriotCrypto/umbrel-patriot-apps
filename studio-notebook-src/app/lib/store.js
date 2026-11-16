@@ -23,6 +23,19 @@ const id = () => crypto.randomBytes(6).toString('hex');
 const now = () => new Date().toISOString();
 const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 
+const MARK_KINDS = ['work', 'redo', 'keep'];
+function cleanMarks(list, length) {
+  const out = [];
+  for (const m of list.slice(0, 1000)) {
+    if (!m || !MARK_KINDS.includes(m.c)) continue;
+    const a = Math.floor(Number(m.a));
+    const b = Math.floor(Number(m.b));
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b > length || b <= a) continue;
+    out.push({ a, b, c: m.c });
+  }
+  return out.sort((x, y) => x.a - y.a);
+}
+
 class Store {
   constructor(dir) {
     this.dir = dir;
@@ -92,7 +105,7 @@ class Store {
       links: { spotify: '', apple: '', distributor: '', site: '', other: '' },
       ids: { isrc: '', upc: '' },
       checklist: this.db.settings.checklist.map((text) => ({ id: id(), text, done: false })),
-      collected: [], cover: '', audio: [], created: t, updated: t,
+      collected: [], marks: [], cover: '', audio: [], created: t, updated: t,
     };
     this.db.songs.unshift(song);
     this.save();
@@ -102,10 +115,16 @@ class Store {
   updateSong(sid, patch) {
     const s = this.getSong(sid);
     if (!s) return null;
+    let lyricsChanged = false;
     if (typeof patch.lyrics === 'string' && patch.lyrics !== s.lyrics) {
       this.autoVersion(s);
       s.lyrics = patch.lyrics.slice(0, 200000);
+      lyricsChanged = true;
     }
+    /* Highlights are positions in the lyrics. If the words changed and the highlights did not come
+       with them they can no longer be trusted, so they are dropped. */
+    if (Array.isArray(patch.marks)) s.marks = cleanMarks(patch.marks, s.lyrics.length);
+    else if (lyricsChanged) s.marks = [];
     if (typeof patch.title === 'string') s.title = patch.title.slice(0, 200) || 'Untitled';
     if (STATUSES.includes(patch.status)) s.status = patch.status;
     if (typeof patch.project === 'string') s.project = patch.project.slice(0, 120);
@@ -359,7 +378,7 @@ class Store {
         s.id = src.id;
         s.created = str(src.created, 30) || s.created;
         this.db.songs.push(s);
-        this.updateSong(s.id, { tags: src.tags || [], releaseDate: src.releaseDate || '', production: src.production, links: src.links, ids: src.ids, checklist: src.checklist || [], collected: src.collected || [] });
+        this.updateSong(s.id, { tags: src.tags || [], releaseDate: src.releaseDate || '', production: src.production, links: src.links, ids: src.ids, checklist: src.checklist || [], collected: src.collected || [], marks: src.marks || [] });
         s.updated = str(src.updated, 30) || s.updated;
         // audio and cover files are not part of a backup; keep the ones already here
         if (keepFiles) { s.cover = keepFiles.cover; s.audio = keepFiles.audio; }

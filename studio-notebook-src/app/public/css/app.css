@@ -368,3 +368,15 @@ details[open] summary { margin-bottom: 12px; }
   .cal-event, .cal-suggest { font-size: 8px; }
   .nav { padding: 6px 2px; font-size: 10px; }
 }
+
+/* highlights: a coloured underline and a soft tint, so they sit alongside the rhyme colours */
+.m-work { --mk: hsl(45 96% 52%); --mkbg: hsl(45 96% 52% / .20); }
+.m-redo { --mk: hsl(355 86% 58%); --mkbg: hsl(355 86% 58% / .20); }
+.m-keep { --mk: hsl(142 62% 46%); --mkbg: hsl(142 62% 46% / .18); }
+.ln.lm { background: var(--mkbg); box-shadow: inset 3px 0 0 var(--mk); border-radius: 3px; }
+.ln .mk { background-color: var(--mkbg); background-image: linear-gradient(var(--mk), var(--mk)); background-size: 100% 3px; background-position: 0 100%; background-repeat: no-repeat; border-radius: 3px; }
+.ln .mk.hl { background-color: var(--c); }
+.mkbtn::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--mk); margin-right: 7px; vertical-align: -1px; }
+.toolbar.marks { align-items: center; }
+.mklegend { margin-left: 4px; }
+@media print { .ln .mk, .ln.lm { background: none; box-shadow: none; } }

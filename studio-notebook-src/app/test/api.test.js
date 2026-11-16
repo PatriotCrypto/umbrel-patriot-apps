@@ -195,3 +195,65 @@ test('most used lines groups the same and nearly the same lines', async () => {
   assert.ok(!top.some((l) => /only here|oh yeah/i.test(l.line)));
   assert.ok(a.id && b.id);
 });
+
+/* highlights */
+const marksLib = (() => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'marks.js'), 'utf8').replace(/^export /gm, '');
+  return new Function(src + '\nreturn { shiftMarks, applyMark, markTarget, countMarks, normalize };')();
+})();
+
+test('highlights follow edits to the text', () => {
+  const { shiftMarks } = marksLib;
+  const text = 'one two three four';
+  const marks = [{ a: 4, b: 7, c: 'work' }]; // "two"
+  // typing before the mark moves it
+  assert.deepStrictEqual(shiftMarks(text, 'zero ' + text, marks), [{ a: 9, b: 12, c: 'work' }]);
+  // typing inside the mark grows it
+  assert.deepStrictEqual(shiftMarks(text, 'one twxo three four', marks), [{ a: 4, b: 8, c: 'work' }]);
+  // typing right after the mark stays outside it
+  assert.deepStrictEqual(shiftMarks(text, 'one twos three four', marks), [{ a: 4, b: 7, c: 'work' }]);
+  // typing right before the mark stays outside it
+  assert.deepStrictEqual(shiftMarks(text, 'one xtwo three four', marks), [{ a: 5, b: 8, c: 'work' }]);
+  // replacing the marked word keeps the mark on the new word
+  assert.deepStrictEqual(shiftMarks(text, 'one blue three four', marks), [{ a: 4, b: 8, c: 'work' }]);
+  // deleting the marked word removes the mark
+  assert.deepStrictEqual(shiftMarks(text, 'one  three four', marks), []);
+  // a mark after the edit moves back
+  assert.deepStrictEqual(shiftMarks(text, 'two three four', [{ a: 8, b: 13, c: 'keep' }]), [{ a: 4, b: 9, c: 'keep' }]);
+});
+
+test('marking a selection or a line, toggling and clearing', () => {
+  const { applyMark, markTarget, countMarks } = marksLib;
+  const text = '[Verse 1]\nfirst line here\nsecond line';
+  assert.deepStrictEqual(markTarget(text, 14, 14), [10, 25]);          // cursor in a line marks the line
+  assert.strictEqual(markTarget(text, 3, 3), null);                    // a section label is not a lyric line
+  assert.deepStrictEqual(markTarget(text, 10, 16), [10, 15]);          // selection trimmed of spaces
+  let m = applyMark([], 10, 25, 'work');
+  assert.deepStrictEqual(m, [{ a: 10, b: 25, c: 'work' }]);
+  m = applyMark(m, 16, 20, 'redo');                                    // a word inside the line splits it
+  assert.deepStrictEqual(m, [{ a: 10, b: 16, c: 'work' }, { a: 16, b: 20, c: 'redo' }, { a: 20, b: 25, c: 'work' }]);
+  m = applyMark(m, 16, 20, 'redo');                                    // again takes it off
+  assert.deepStrictEqual(m, [{ a: 10, b: 16, c: 'work' }, { a: 20, b: 25, c: 'work' }]);
+  assert.deepStrictEqual(countMarks(m), { work: 2, redo: 0, keep: 0 });
+  assert.deepStrictEqual(applyMark(m, 0, 40, null), []);               // clear
+});
+
+test('highlights are stored safely and dropped when the words change without them', async () => {
+  const s = (await call('POST', '/api/songs', { title: 'Marks', lyrics: 'abcdefghij' })).data;
+  let r = await call('PUT', '/api/songs/' + s.id, { marks: [{ a: 2, b: 5, c: 'work' }, { a: 8, b: 99, c: 'work' }, { a: 3, b: 3, c: 'keep' }, { a: 0, b: 2, c: 'nope' }, null] });
+  assert.strictEqual(r.status, 200);
+  let song = (await call('GET', '/api/songs/' + s.id)).data;
+  assert.deepStrictEqual(song.marks, [{ a: 2, b: 5, c: 'work' }]);
+  // lyrics and highlights saved together are kept
+  await call('PUT', '/api/songs/' + s.id, { lyrics: 'abcdefghijk', marks: [{ a: 2, b: 5, c: 'redo' }] });
+  song = (await call('GET', '/api/songs/' + s.id)).data;
+  assert.deepStrictEqual(song.marks, [{ a: 2, b: 5, c: 'redo' }]);
+  // lyrics changed on their own: the old positions cannot be trusted
+  await call('PUT', '/api/songs/' + s.id, { lyrics: 'something else' });
+  song = (await call('GET', '/api/songs/' + s.id)).data;
+  assert.deepStrictEqual(song.marks, []);
+  // they survive a backup
+  await call('PUT', '/api/songs/' + s.id, { marks: [{ a: 0, b: 4, c: 'keep' }] });
+  const backup = (await call('GET', '/api/backup')).data;
+  assert.deepStrictEqual(backup.db.songs.find((x) => x.id === s.id).marks, [{ a: 0, b: 4, c: 'keep' }]);
+});
