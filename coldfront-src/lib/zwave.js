@@ -46,7 +46,7 @@ class ZWaveAdapter extends EventEmitter {
 
   stop() {
     this._stopped = true;
-    clearTimeout(this._retry); clearInterval(this._pollTimer);
+    clearTimeout(this._retry); clearInterval(this._pollTimer); clearTimeout(this._reloadTimer);
     try { this.ws?.close(); } catch { /* ignore */ }
     this.connected = false;
   }
@@ -126,6 +126,15 @@ class ZWaveAdapter extends EventEmitter {
     });
   }
 
+  /** Fetch the full node list again shortly (debounced), without dropping the connection. */
+  _reloadSoon(ms = 8000) {
+    clearTimeout(this._reloadTimer);
+    this._reloadTimer = setTimeout(() => {
+      this._send('start_listening', {}, 30000).then((res) => { if (res?.state?.nodes) { this._load(res); this.emit('update'); } }).catch(() => {});
+    }, ms);
+    this._reloadTimer.unref?.();
+  }
+
   _load(result) {
     this.nodes.clear();
     for (const n of result?.state?.nodes || []) this._ingestNode(n);
@@ -150,7 +159,17 @@ class ZWaveAdapter extends EventEmitter {
     }
     if (msg.type !== 'event' || !msg.event) return;
     const e = msg.event;
+    // A sensor was just paired or finished its interview. Many of its values (a leak sensor's water alarm, for one) arrive as
+    // definitions with no reading yet, which never show up as value events, so load the whole node list again.
+    if ((e.source === 'controller' && e.event === 'node added') || (e.source === 'node' && (e.event === 'ready' || e.event === 'interview completed'))) this._reloadSoon();
     if (e.source !== 'node') return;
+    if (e.event === 'metadata updated') {
+      const a = e.args || {};
+      const node = this.nodes.get(e.nodeId);
+      const k = keyOf(a.commandClass, a.endpoint, a.property, a.propertyKey);
+      if (node && !node.values.has(k)) { node.values.set(k, { value: undefined, unit: a.metadata?.unit, states: a.metadata?.states, id: { commandClass: a.commandClass, endpoint: a.endpoint || 0, property: a.property, ...(a.propertyKey !== undefined ? { propertyKey: a.propertyKey } : {}) } }); this.emit('update'); }
+      return;
+    }
     if (e.event === 'value updated' || e.event === 'value added') {
       const a = e.args || {};
       let node = this.nodes.get(e.nodeId);

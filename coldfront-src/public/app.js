@@ -317,9 +317,24 @@
       title: 'Rooms', sizes: ['2x1', '2x2', '4x1'],
       init: function (b) { b.innerHTML = '<div class="roomstrip"></div>'; },
       update: function (b) {
-        $('.roomstrip', b).innerHTML = S.sensors.map(function (r) {
+        var strip = $('.roomstrip', b), n = S.sensors.length;
+        strip.innerHTML = S.sensors.map(function (r) {
           return '<div class="room' + (r.include ? '' : ' off') + '"><div class="n">' + esc(r.name) + '</div><div class="t">' + fmtT(r.temp) + '°' + (r.humidity != null ? '<span class="h" style="color:' + humLevel(r.humidity).c + '" title="' + esc(humLevel(r.humidity).label) + '">' + Math.round(r.humidity) + '%</span>' : '') + '</div></div>';
         }).join('') || '<p class="hint">No room sensors yet. Any Z-Wave temperature sensor shows up here on its own once paired.</p>';
+        // Fit every room in the card without scrolling: pick the roomiest tile style and column count that fits the space.
+        var W = b.clientWidth, H = b.clientHeight, gap = 8;
+        if (!n || !W || !H) return;
+        var styles = [['', 66, 118], ['dense', 46, 104], ['tiny', 30, 132]], pick = null;
+        for (var i = 0; i < styles.length && !pick; i++) {
+          for (var c = 1; c <= 8; c++) {
+            if ((W - gap * (c - 1)) / c < styles[i][2]) break;
+            var rows = Math.ceil(n / c);
+            if (rows * styles[i][1] + (rows - 1) * gap <= H) { pick = [styles[i][0], c]; break; }
+          }
+        }
+        if (!pick) pick = ['tiny', Math.max(1, Math.floor((W + gap) / (132 + gap)))];
+        strip.className = 'roomstrip fit ' + pick[0];
+        strip.style.gridTemplateColumns = 'repeat(' + pick[1] + ',minmax(0,1fr))';
       }
     },
     notes: {

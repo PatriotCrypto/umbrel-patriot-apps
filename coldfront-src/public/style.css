@@ -497,3 +497,12 @@ h1{text-shadow:0 2px 24px rgba(0,0,0,.18)}[data-theme=light] h1{text-shadow:none
 .devline{margin-top:10px;font-size:.76rem;color:var(--mute);text-align:center;line-height:1.4}
 .adv-pair span:last-child{font-size:.72rem}
 .stepgroup.single{grid-template-columns:1fr!important}.stepper[hidden]{display:none!important}
+
+/* ---- 0.5.2 rooms card fits every room without scrolling */
+.roomstrip.fit{gap:8px;height:100%;align-content:start}
+.roomstrip.fit .room{min-width:0;overflow:hidden}
+.roomstrip.fit .room .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roomstrip.dense .room{padding:5px 12px;border-radius:14px}
+.roomstrip.dense .room .n{font-size:.7rem}.roomstrip.dense .room .t{font-size:1.15rem;margin-top:0}.roomstrip.dense .room .t .h{font-size:.78rem}
+.roomstrip.tiny .room{padding:4px 10px;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.roomstrip.tiny .room .n{font-size:.74rem;flex:1;min-width:0}.roomstrip.tiny .room .t{font-size:.92rem;margin:0;gap:6px;white-space:nowrap}.roomstrip.tiny .room .t .h{font-size:.74rem}

@@ -172,3 +172,24 @@ test('a failed first load (Z-Wave JS still opening the stick) drops the socket a
   assert.equal(a.connected, true);
   a.stop();
 });
+
+test('a leak sensor paired while running shows up: its water alarm arrives as a definition with no reading yet', () => {
+  const a = adapter();
+  a._load({ state: { nodes: [{ nodeId: 1, values: [] }] } });
+  a._onMessage({ type: 'event', event: { source: 'node', event: 'value added', nodeId: 8, args: { commandClass: 128, endpoint: 0, property: 'level', newValue: 100 } } });
+  assert.equal(a.snapshot().leaks.length, 0);
+  a._onMessage({ type: 'event', event: { source: 'node', event: 'metadata updated', nodeId: 8, args: { commandClass: 113, endpoint: 0, property: 'Water Alarm', propertyKey: 'Sensor status', metadata: { states: { 0: 'idle', 2: 'Water leak detected' } } } } });
+  const snap = a.snapshot();
+  assert.equal(snap.leaks.length, 1);
+  assert.equal(snap.leaks[0].wet, false);
+  assert.equal(snap.leaks[0].battery, 100);
+});
+
+test('pairing a node or finishing its interview asks for the full node list again', async () => {
+  const a = adapter();
+  let asked = 0;
+  a._reloadSoon = () => { asked += 1; };
+  a._onMessage({ type: 'event', event: { source: 'controller', event: 'node added', node: { nodeId: 8 } } });
+  a._onMessage({ type: 'event', event: { source: 'node', event: 'interview completed', nodeId: 8 } });
+  assert.equal(asked, 2);
+});
