@@ -362,3 +362,16 @@ test('Heat picked in the app is single-temperature mode: it stays put and is not
   engine.noteModeChoice('auto');
   assert.equal(engine.state().single, null);
 });
+
+test('whole-home average covers the thermostat and included rooms, temperature and humidity', () => {
+  const { engine, adapter, clock, store } = setup();
+  adapter.th.temp = 74; adapter.th.humidity = 37;
+  adapter.sensors = [
+    { nodeId: 2, name: 'A', temp: 76, humidity: 43, battery: 100, lastSeen: clock.now() },
+    { nodeId: 3, name: 'B', temp: 78, humidity: 46, battery: 100, lastSeen: clock.now() },
+    { nodeId: 4, name: 'Skipped', temp: 90, humidity: 90, battery: 100, lastSeen: clock.now() },
+    { nodeId: 5, name: 'Silent', temp: 50, humidity: 10, battery: 100, lastSeen: clock.now() - 9 * 3600000 },
+  ];
+  store.data.rooms[4] = { include: false };
+  assert.deepEqual(engine.houseStats(adapter.snapshot(), clock.now()), { temp: 76, humidity: 42, count: 3, humCount: 3 });
+});

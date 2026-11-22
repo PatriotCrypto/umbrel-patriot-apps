@@ -78,6 +78,21 @@ class Engine {
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   }
 
+  /** Whole-home average temperature and humidity: the thermostat plus every included room heard from lately. */
+  houseStats(snap, nowMs) {
+    const temps = [], hums = [];
+    const t = snap?.thermostat;
+    if (t?.temp != null) temps.push(t.temp);
+    if (t?.humidity != null) hums.push(t.humidity);
+    for (const r of snap?.sensors || []) {
+      if (this.store.data.rooms[r.nodeId]?.include === false || nowMs - r.lastSeen > 6 * 3600000) continue;
+      if (r.temp != null) temps.push(r.temp);
+      if (r.humidity != null) hums.push(r.humidity);
+    }
+    const avg = (a) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : null);
+    return { temp: avg(temps), humidity: avg(hums), count: temps.length, humCount: hums.length };
+  }
+
   _roomAdjust(d, snap, nowMs) {
     const ra = this.settings.roomAware;
     if (!ra.enabled || !ra.roomId || d.source === 'away') return { ...d, adjust: 0 };
@@ -362,6 +377,7 @@ class Engine {
       next: next ? { at: next.at.toISOString(), name: next.period.name, heat: next.period.heat, cool: next.period.cool } : null,
       hold: s.hold, away: s.away,
       why: this.explain(snap?.thermostat, d, nowMs),
+      house: this.houseStats(snap, nowMs),
       assist: this.assist ? this.assist.kind : null,
       single: this.userMode && snap?.thermostat && snap.thermostat.mode === this.userMode && this.userMode !== 'off' ? this.userMode : null,
       alerts: this.alerts(snap, nowMs),

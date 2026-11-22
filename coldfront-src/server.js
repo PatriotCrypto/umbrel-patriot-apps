@@ -212,6 +212,7 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
     if (b.comfort) {
       const out = { home: { ...s.comfort.home }, away: { ...s.comfort.away }, trim: Number(s.comfort.trim) || 0 };
       if (b.comfort.trim !== undefined) { const tr = num(b.comfort.trim); if (tr == null || Number.isNaN(tr) || Math.abs(tr) > 3) return bad(res, 'balance trim must be between -3 and 3'); out.trim = Math.round(tr); }
+      out.autoTrim = b.comfort.autoTrim !== undefined ? !!b.comfort.autoTrim : !!s.comfort.autoTrim;
       for (const k of ['home', 'away']) {
         const c = b.comfort[k];
         if (c === undefined) continue;
@@ -282,6 +283,7 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
     store.save();
     store.event('settings', 'Settings updated');
     if (switched) useAdapter();
+    if (b.comfort && b.comfort.autoTrim) autoBalance(true);
     res.json({ settings: publicSettings() });
     if (b.plan !== undefined || b.comfort || b.keepAuto !== undefined) engine.tick().catch(() => {});
   });
@@ -318,9 +320,23 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
     return { names, skip };
   };
 
-  app.get('/api/insights', (req, res) => {
-    res.json(summarize({ history: engine.hist, events: store.data.events, rooms: store.data.rooms, ...roomMeta(), settings: store.data.settings, snap: engine.last?.snap, now: now() }));
-  });
+  const insightsNow = () => summarize({ history: engine.hist, events: store.data.events, rooms: store.data.rooms, ...roomMeta(), settings: store.data.settings, snap: engine.last?.snap, now: now() });
+  app.get('/api/insights', (req, res) => { res.json(insightsNow()); });
+
+  /** Automatic whole-home balance: when switched on, keep the balance adjustment at whatever the advisor suggests. */
+  let balanceAt = 0;
+  function autoBalance(force) {
+    const s = store.data.settings;
+    if (!s.comfort.autoTrim || s.plan === 'schedule') return;
+    if (!force && now() - balanceAt < 3600000) return;
+    balanceAt = now();
+    const a = insightsNow().house.advice;
+    if (!a || !a.needed) return;
+    s.comfort.trim = a.trim;
+    store.touch();
+    engine.log('balance', `Whole-home balance set to ${a.trim > 0 ? '+' : ''}${a.trim}°: the rooms average ${Math.abs(a.diff)}° ${a.diff > 0 ? 'warmer' : 'cooler'} than the thermostat reads`);
+    engine._userChanged();
+  }
 
   app.get('/api/events', (req, res) => res.json({ events: store.data.events.slice(-200).reverse() }));
 
@@ -362,14 +378,14 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
 
   function start() {
     useAdapter();
-    const loop = async () => { try { await engine.tick(); await notifier.evaluate(engine.state()); } catch (e) { console.error('tick failed:', e.message); } };
+    const loop = async () => { try { autoBalance(false); await engine.tick(); await notifier.evaluate(engine.state()); } catch (e) { console.error('tick failed:', e.message); } };
     loop();
     timer = setInterval(loop, 20000);
     timer.unref?.();
   }
   function stop() { clearInterval(timer); sim.stop(); live?.stop(); store.flush(); }
 
-  return { app, store, engine, sim, notifier, start, stop, useAdapter };
+  return { app, store, engine, sim, notifier, start, stop, useAdapter, autoBalance };
 }
 
 if (require.main === module) {

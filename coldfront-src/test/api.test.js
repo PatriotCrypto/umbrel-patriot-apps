@@ -298,3 +298,14 @@ test('insights include the whole-house view and an advisor', async () => {
   assert.ok(i.house.equipment.duty >= 0);
   t.close();
 });
+
+test('automatic whole-home balance applies the advisor suggestion and logs it', async () => {
+  const t = await boot();
+  const before = (await (await t.j('/api/insights')).json()).house.advice;
+  const r = await (await t.j('/api/settings', 'PUT', { comfort: { autoTrim: true } })).json();
+  assert.equal(r.settings.comfort.autoTrim, true);
+  if (before && before.needed) assert.equal(r.settings.comfort.trim, before.trim);
+  const after = (await (await t.j('/api/insights')).json()).house.advice;
+  assert.equal(after.needed, false);
+  t.close();
+});

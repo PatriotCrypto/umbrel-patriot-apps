@@ -8,7 +8,7 @@ services:
 
   web:
     # pin the manifest-list digest after pushing: ghcr.io/patriotcrypto/coldfront:0.1.0@sha256:...
-    image: ghcr.io/patriotcrypto/coldfront:0.5.2@sha256:f898a8fd3972af72c7f5a8d12d4b624d4928732aca97ae94e6266e3ab49049ad
+    image: ghcr.io/patriotcrypto/coldfront:0.5.3@sha256:7bd7dccc32169425ab421bd818c7fd83ad463d65dd53380d1ef90bd0daa1ca3f
     restart: on-failure
     stop_grace_period: 10s
     environment:

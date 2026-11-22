@@ -152,6 +152,7 @@
           '<div class="holdbar" hidden><span class="hbq">How long should this last?</span><button data-hold="next">Until next period</button><button data-hold="2">2 hours</button><button data-hold="8">8 hours</button><button data-hold="0">Until I cancel</button><button data-hold="x" class="hbx">Cancel</button></div>' +
           '<div class="savebar" hidden><span></span><button data-sv="x">Undo</button></div>' +
           '<div class="modewarn" hidden><span></span><button type="button">Switch to Auto</button></div>' +
+          '<div class="homeline"></div>' +
           '<div class="devline"></div>' +
           '<div class="holdinfo" hidden></div></div></div>';
         $$('[data-step]', b).forEach(function (btn) {
@@ -201,6 +202,8 @@
         mw.hidden = !why || !!pending;
         if (why) { mw.className = 'modewarn ' + why.level; $('span', mw).textContent = why.text; $('button', mw).hidden = why.fix !== 'auto' || !!PEND.mode; }
         var ML = { heat: 'Heat', cool: 'Cool', auto: 'Auto', off: 'Off', aux: 'Emergency heat' }, trim = (S.settings.comfort && S.settings.comfort.trim) || 0;
+        var hs = S.house;
+        $('.homeline', b).innerHTML = hs && hs.count > 1 && hs.temp != null ? 'Whole home <b>' + fmtT(hs.temp) + '°</b>' + (hs.humidity != null ? ' · <b style="color:' + humLevel(hs.humidity).c + '">' + Math.round(hs.humidity) + '%</b> humidity' : '') + ' <span>(' + hs.count + ' sensors)</span>' : '';
         $('.devline', b).textContent = t ? 'Thermostat: ' + (ML[t.mode] || 'mode unknown') + ' · set ' + fmtT(t.heat) + '° / ' + fmtT(t.cool) + '°' + (rg && trim && !S.away ? ' (balance ' + (trim > 0 ? '+' : '') + trim + '°)' : '') + ' · heard ' + ago(Math.max(0, Math.round((S.now - t.lastSeen) / 60000))) : '';
         var hi = $('.holdinfo', b);
         if (S.hold && !pending) {
@@ -317,7 +320,8 @@
       title: 'Rooms', sizes: ['2x1', '2x2', '4x1'],
       init: function (b) { b.innerHTML = '<div class="roomstrip"></div>'; },
       update: function (b) {
-        var strip = $('.roomstrip', b), n = S.sensors.length;
+        var strip = $('.roomstrip', b), n = S.sensors.length, hs = S.house, ex = $('.wextra', b.parentElement);
+        if (ex) ex.innerHTML = hs && hs.count > 1 && hs.temp != null ? '<span class="homeavg">Whole home <b>' + fmtT(hs.temp) + '°</b>' + (hs.humidity != null ? ' <b style="color:' + humLevel(hs.humidity).c + '">' + Math.round(hs.humidity) + '%</b>' : '') + '</span>' : '';
         strip.innerHTML = S.sensors.map(function (r) {
           return '<div class="room' + (r.include ? '' : ' off') + '"><div class="n">' + esc(r.name) + '</div><div class="t">' + fmtT(r.temp) + '°' + (r.humidity != null ? '<span class="h" style="color:' + humLevel(r.humidity).c + '" title="' + esc(humLevel(r.humidity).label) + '">' + Math.round(r.humidity) + '%</span>' : '') + '</div></div>';
         }).join('') || '<p class="hint">No room sensors yet. Any Z-Wave temperature sensor shows up here on its own once paired.</p>';
@@ -441,8 +445,35 @@
   }
 
   // ---- schedule
+  // ---- whole-home balance (Comfort page)
+  function renderBalance() {
+    if (!S || !S.settings) return;
+    var c = S.settings.comfort, rg = S.settings.plan !== 'schedule', a = INS && INS.house && INS.house.advice, tr = c.trim || 0;
+    $('#balanceCard').hidden = !rg;
+    if (!rg) return;
+    var sg = function (n) { return (n > 0 ? '+' : '') + n + '°'; }, h = '';
+    if (!a) h = '<p>Needs one or more room sensors reporting. Pair a sensor and this fills in.</p>';
+    else {
+      var want = a.learning ? tr : a.trim;
+      h = '<div class="balgrid"><div><span class="kl">Thermostat reads</span><b>' + fmtT(a.thermoAvg) + '°</b><span class="ks">24 h average</span></div>' +
+        '<div><span class="kl">Whole home</span><b>' + fmtT(a.houseAvg) + '°</b><span class="ks">' + (a.diff === 0 ? 'the same' : Math.abs(a.diff) + '° ' + (a.diff > 0 ? 'warmer' : 'cooler')) + '</span></div>' +
+        '<div class="hl"><span class="kl">Best thermostat setting</span><b>' + (c.home.heat + want) + '–' + (c.home.cool + want) + '°</b><span class="ks">for a ' + c.home.heat + '–' + c.home.cool + '° house</span></div></div>' +
+        '<p>' + esc(a.text) + '</p>' +
+        '<div class="row gap wrap">' + (a.needed ? '<button class="btn primary" data-bal="' + a.trim + '">Use ' + (c.home.heat + a.trim) + '–' + (c.home.cool + a.trim) + '°</button>' : '') + (tr ? '<button class="btn" data-bal="0">Remove adjustment (' + sg(tr) + ')</button>' : '') + '</div>';
+    }
+    $('#balBody').innerHTML = h;
+    $('#balAuto').checked = !!c.autoTrim;
+    var inc = S.sensors.filter(function (r) { return r.include; }).map(function (r) { return r.name; }), exc = S.sensors.filter(function (r) { return !r.include; }).map(function (r) { return r.name; });
+    $('#balRooms').textContent = 'Counted: thermostat' + (inc.length ? ', ' + inc.join(', ') : '') + '.' + (exc.length ? ' Left out: ' + exc.join(', ') + '.' : '') + ' Untick "Count in average" on the Rooms tab to leave a room out (a basement, for example).';
+    $$('#balBody [data-bal]').forEach(function (b) { b.onclick = function () { b.disabled = true; saveBalance({ trim: +b.dataset.bal, autoTrim: +b.dataset.bal === 0 ? false : c.autoTrim }); }; });
+  }
+  function saveBalance(body) {
+    return api('PUT', '/api/settings', { comfort: body }).then(function (r) { S.settings = r.settings; return refresh(); }).then(function () { return api('GET', '/api/insights'); }).then(function (i) { INS = i; renderBalance(); renderPlan(); }).catch(function (e) { toast(e.message); renderBalance(); });
+  }
+  $('#balAuto').onchange = function () { saveBalance({ autoTrim: this.checked }); };
   function loadSchedule() {
-    renderPlan();
+    renderPlan(); renderBalance();
+    api('GET', '/api/insights').then(function (i) { INS = i; renderBalance(); }).catch(function () {});
     return api('GET', '/api/schedule').then(function (r) { sched = r.schedule; schedDirty = false; renderSchedule(r.wall); });
   }
   // ---- comfort range (the simple way)
@@ -528,7 +559,7 @@
   function renderRooms() {
     if (!S) return;
     $('#roomList').innerHTML = S.sensors.map(function (r) {
-      return '<div class="rrow" data-id="' + esc(r.nodeId) + '"><div class="top2"><input type="text" value="' + esc(r.name) + '" maxlength="30" aria-label="Room name"><label class="check" style="margin:0"><input type="checkbox" ' + (r.include ? 'checked' : '') + '> Show</label></div>' +
+      return '<div class="rrow" data-id="' + esc(r.nodeId) + '"><div class="top2"><input type="text" value="' + esc(r.name) + '" maxlength="30" aria-label="Room name"><label class="check" style="margin:0"><input type="checkbox" ' + (r.include ? 'checked' : '') + '> Count in average</label></div>' +
         '<div class="meta">' + fmtT(r.temp) + '°F' + (r.humidity != null ? ' · ' + Math.round(r.humidity) + '% RH' : '') + (r.battery != null ? ' · battery ' + r.battery + '%' : '') + ' · node ' + esc(r.nodeId) + '</div></div>';
     }).join('') || '<p class="hint">No sensors yet. Any Z-Wave node that reports temperature and is not the thermostat shows up here on its own.</p>';
     var leaks = S.leaks || [];
@@ -759,7 +790,9 @@
     k += tile('Indoor now', n.thermostat != null ? fmtT(n.thermostat) + '°' : '--', t ? esc(({ idle: 'Idle', heating: 'Heating', cooling: 'Cooling', fan: 'Fan' })[t.opState] || 'Idle') + ' · ' + esc(({ heat: 'Heat', cool: 'Cool', auto: 'Auto', off: 'Off', aux: 'Emergency heat' })[t.mode] || 'mode unknown') : '');
     k += tile('House average', n.average != null ? fmtT(n.average) + '°' : '--', n.counted + (n.counted === 1 ? ' reading' : ' readings') + ' counted');
     k += tile('Spread', n.spread != null ? fmtT(n.spread) + '°' : '--', n.warmest && n.coolest ? esc(n.coolest.name) + ' ' + fmtT(n.coolest.temp) + '° to ' + esc(n.warmest.name) + ' ' + fmtT(n.warmest.temp) + '°' : 'add room sensors', n.spread != null ? deltaColor(n.spread / 2) : null);
-    k += tile('Humidity', n.humidity != null ? Math.round(n.humidity) + '%' : '--', L ? esc(L.label) : '', L ? L.c : null);
+    var hh = S.house && S.house.humCount > 1 ? S.house.humidity : null, LH = humLevel(hh);
+    k += tile('Humidity', n.humidity != null ? Math.round(n.humidity) + '%' : '--', (L ? esc(L.label) : '') + ' · at the thermostat', L ? L.c : null);
+    if (hh != null) k += tile('House humidity', Math.round(hh) + '%', (LH ? esc(LH.label) + ' · ' : '') + 'average of ' + S.house.humCount + ' sensors', LH ? LH.c : null);
     k += tile('Equipment, 24 h', e.duty + '%', 'duty cycle · ' + hrs1(e.heatMin + e.coolMin) + ' · ' + e.cycles + (e.cycles === 1 ? ' cycle' : ' cycles'));
     k += tile('In comfort, 24 h', d.comfortPct != null && d.band ? d.comfortPct + '%' : '--', d.band ? 'between ' + d.band.lo + '° and ' + d.band.hi + '°' + (d.houseComfortPct != null && h.data.rooms ? ' · house ' + d.houseComfortPct + '%' : '') : 'schedule mode', d.comfortPct != null && d.band ? (d.comfortPct >= 80 ? HUMC.good : d.comfortPct >= 50 ? HUMC.fair : HUMC.bad) : null);
     var w = WX && WX.data && WX.data.now;
