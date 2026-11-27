@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Iron Front">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a1759"/><stop offset="1" stop-color="#170f2e"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <g transform="skewX(-14) translate(64 0)">
+    <rect x="96" y="286" width="62" height="92" rx="8" fill="#29e3c4"/>
+    <rect x="176" y="226" width="62" height="152" rx="8" fill="#ff4f9a"/>
+    <rect x="256" y="166" width="62" height="212" rx="8" fill="#ff4f9a"/>
+    <rect x="336" y="106" width="62" height="272" rx="8" fill="#fff4ec"/>
+  </g>
+  <rect x="96" y="402" width="320" height="16" rx="8" fill="#fff4ec"/>
+  <rect x="70" y="384" width="26" height="52" rx="8" fill="#fff4ec"/>
+  <rect x="416" y="384" width="26" height="52" rx="8" fill="#fff4ec"/>
+</svg>

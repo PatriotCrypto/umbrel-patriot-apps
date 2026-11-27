@@ -1,0 +1,60 @@
+manifestVersion: 1
+id: patriot-ironfront
+category: files
+name: Iron Front
+version: "0.1.0"
+tagline: Strength training that sets your weights for you
+icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-ironfront/icon.svg
+description: >-
+  Iron Front is a simple strength training log that lives on your Umbrel. No subscription, no ads, no meal plans.
+
+
+  There is no schedule. When you are ready to train, it tells you which session is next (Push, Pull, Legs, Arms, Core, Cardio or Full body) and exactly what to do: the exercise, the sets, the reps and the weight. It builds every session from the equipment you actually own, and suggests starting weights from your body weight.
+
+
+  Log each set with one tap. After every session it moves your reps and weights up when you earned it, holds when it was a grind, and backs off after two misses in a row. Rest timers, round timers for the heavy bag and rower, and personal bests are built in.
+
+
+  Track body weight, waist, chest, shoulders, biceps and calves, a daily protein target with supplement check-offs, and watch four stat bars (Strength, Muscle, Stamina, Discipline) fill as you level up. Achievements, weekly streaks, four looks and one hidden surprise.
+
+
+  Built for the phone. Your data stays on your Umbrel. No accounts, no telemetry.
+
+
+  General fitness guidance, not medical advice. Talk to your doctor before starting a new training plan or supplement.
+developer: PatriotCrypto
+website: https://github.com/PatriotCrypto/umbrel-patriot-apps
+dependencies: []
+repo: https://github.com/PatriotCrypto/umbrel-patriot-apps
+support: https://github.com/PatriotCrypto/umbrel-patriot-apps/issues
+port: 3989
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: PatriotCrypto
+submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
+releaseNotes: >-
+  First release.
+widgets:
+  - id: "status"
+    type: "four-stats"
+    refresh: "5m"
+    endpoint: "web:3989/api/widget/status"
+    link: ""
+    example:
+      type: "four-stats"
+      link: ""
+      items:
+        - title: "Level"
+          text: "4"
+          subtext: "Regular"
+        - title: "This week"
+          text: "3/4"
+          subtext: "sessions"
+        - title: "Streak"
+          text: "5"
+          subtext: "weeks"
+        - title: "Next up"
+          text: "Pull"
+          subtext: "ready"

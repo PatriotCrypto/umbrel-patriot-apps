@@ -1,0 +1,16 @@
+{
+  "name": "ironfront",
+  "version": "0.1.0",
+  "description": "Session-based strength training log for Umbrel: it sets your weights and reps and moves them up as you get stronger",
+  "private": true,
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "express": "4.22.3"
+  }
+}
