@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-rally-point
 category: files
 name: Rally Point
-version: "0.6.0"
+version: "0.7.0"
 tagline: Food, water and homestead tracker for your group
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-rally-point/icon.svg
 description: >-
@@ -32,7 +32,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  A livelier Console with a big days-ready gauge, rings for food, water and homestead, and a tank for each kind of water. Every water supply is now labeled Drinking, Cooking or Non-Potable, so a swimming pool or rain barrel is never counted as drinking water, and a tank can show how full it is. New Garden beds on the Homestead tab, and a homestead gauge that shows how much of your group's food your animals and garden make, and how long your stored food lasts with them. Two new home-screen widgets show water by type and the homestead. Your existing water is kept as Drinking.
+  New Animal feed tab under Homestead. Add the feed you store (bags, bales, buckets) and Rally Point shows how long it lasts for your chickens, ducks, turkeys, rabbits, cows, goats, sheep and pigs, counting grazing in the growing season (set acres of pasture per animal) and also with no grazing, which is the safe number to plan on. It shows how much more feed you need for your goal, and the Console and a new home screen widget show feed days. Water can now be labeled Drinking and Cooking, for bottled water or rain water you treat so it is safe for both. Rain refill is now counted: give a rain tank or pool its catchment area (square feet), look up your local rainfall, and Rally Point adds a cautious refill to your days of water, using a drier-than-usual year, only 80% collection, and your driest month. A new Rain refill table on the Water tab shows gallons per month. The water widget on the home screen now shows four kinds of water.
 widgets:
   - id: readiness
     type: text-with-progress
@@ -66,17 +66,20 @@ widgets:
           text: "3"
           subtext: foods
   - id: water
-    type: three-stats
+    type: four-stats
     refresh: 5m
     endpoint: /widgets/water
     example:
-      type: three-stats
+      type: four-stats
       link: ""
       items:
         - title: Drinking
           text: "36"
           subtext: gal
         - title: Cooking
+          text: "0"
+          subtext: gal
+        - title: Both
           text: "310"
           subtext: gal
         - title: Non-potable
@@ -93,3 +96,14 @@ widgets:
       text: "21%"
       progressLabel: of your group's food from the homestead
       progress: 0.21
+  - id: feed
+    type: text-with-progress
+    refresh: 5m
+    endpoint: /widgets/feed
+    example:
+      type: text-with-progress
+      link: ""
+      title: Animal feed
+      text: "67"
+      progressLabel: days of feed with no grazing (rabbits)
+      progress: 0.74

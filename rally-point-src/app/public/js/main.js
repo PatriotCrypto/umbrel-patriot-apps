@@ -48,7 +48,7 @@ function drawHeader() {
   const st = RP.st; const T = st.totals; const goal = st.settings.targetDays;
   const set = (id, label, days) => {
     const c = $(id);
-    c.textContent = `${label} ${days == null ? '-' : Math.round(days) + 'd'}`;
+    c.textContent = `${label} ${days == null ? '-' : days >= 3650 ? '\u221e' : Math.round(days) + 'd'}`;
     c.className = 'chip ' + chipKind(days, goal);
   };
   set('#food-chip', 'FOOD', T.foodDays);

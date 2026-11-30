@@ -1,11 +1,12 @@
 // Console: food, water and homestead at a glance.
 import { h, bar, badge, btn, n0, n1 } from './ui.js';
 import { RP, go } from './core.js';
-import { viewHead, panel, ring, tank, daysKind, expText } from './parts.js';
+import { viewHead, panel, ring, tank, daysKind, expText, dayStr } from './parts.js';
 
 const WATER_TYPES = [
   ['drink', 'Drinking', 'w-drink', 'Safe to drink'],
-  ['cook', 'Cooking', 'w-cook', 'Treat or boil first'],
+  ['cook', 'Cooking', 'w-cook', 'For cooking only'],
+  ['both', 'Drinking and Cooking', 'w-both', 'Safe for both'],
   ['other', 'Non-Potable', 'w-other', 'Flushing, cleaning, laundry'],
 ];
 
@@ -14,13 +15,14 @@ function waterTanks(st, goal) {
   const box = h('div', { class: 'tanks' });
   for (const [id, label, cls, what] of WATER_TYPES) {
     const lv = L[id];
+    if (lv.gallons <= 0 && lv.capacity <= 0 && id !== 'drink' && id !== 'other') continue;   // hide an unused kind
     // Full if we know the capacity, otherwise how close it is to the goal in days.
     const frac = lv.fullPct != null ? lv.fullPct / 100 : (lv.days == null ? 0 : Math.min(1, lv.days / Math.max(1, goal)));
     const basis = lv.fullPct != null ? `of ${n0(lv.capacity)} gal tank` : `of your ${goal}-day goal`;
     box.append(tank({
       title: label, cls, frac, big: n0(lv.gallons), unit: 'gal',
-      days: lv.days == null ? what : `${n1(lv.days)} days`,
-      sub: `${Math.round(frac * 100)}% ${basis}`,
+      days: lv.days == null ? what : (lv.days >= 3650 ? 'Rain refill covers your use' : `${n1(lv.days)} days`),
+      sub: `${Math.round(frac * 100)}% ${basis}` + (lv.refillPerMonth > 0 ? `. Rain refills about ${n0(lv.refillPerMonth)} gal a month (cautious)` : ''),
       onclick: () => go('water'),
     }));
   }
@@ -57,6 +59,24 @@ function homesteadPanel(st) {
   return panel('Homestead', body);
 }
 
+function feedPanel(st) {
+  const F = st.totals.feed; const goal = st.settings.targetDays;
+  const fed = F.groups.filter((g) => g.needLbDay > 0);
+  if (!fed.length) return null;
+  const rows = h('div', { class: 'feedrows' });
+  for (const g of fed) {
+    const kind = daysKind(g.daysNoGrazing, goal);
+    rows.append(h('div', { class: 'feedrow', onclick: () => go('homestead', 'feed') },
+      h('div', { class: 'f-name' }, g.label, h('span', { class: 'dim small' }, ` ${n0(g.animals)} ${g.animals === 1 ? 'animal' : 'animals'}, ${n1(g.needLbDay)} lb a day`)),
+      bar(g.daysNoGrazing / Math.max(1, goal), kind),
+      h('div', { class: 'f-days' }, h('strong', { class: kind + '-t' }, `${n0(g.daysNoGrazing)} days`), h('span', { class: 'dim small' }, ' with no grazing'),
+        g.grazePctNow > 0 ? h('span', { class: 'dim small' }, `, ${dayStr(g.daysNow, n0)} days now (grazing covers ${g.grazePctNow}%)`) : null)));
+  }
+  return panel('Animal feed', h('div', { class: 'panel-body' }, rows,
+    fed.some((g) => g.needMoreLb > 0) ? h('p', { class: 'warn-t' }, 'To reach ' + goal + ' days with no grazing, add ' + fed.filter((g) => g.needMoreLb > 0).map((g) => `${n0(g.needMoreLb)} lb for ${g.label.toLowerCase()}`).join(', ') + '.')
+      : h('p', { class: 'good-t' }, `Your stored feed covers ${goal} days even with no grazing.`)));
+}
+
 export function render(root) {
   const st = RP.st; const T = st.totals; const goal = st.settings.targetDays; const H = T.homestead;
   root.append(viewHead(st.settings.groupName,
@@ -77,12 +97,12 @@ export function render(root) {
   rings.append(
     ring({ title: 'Food', big: T.foodDays == null ? '-' : n0(T.foodDays), unit: 'days', frac: T.foodDays == null ? 0 : T.foodDays / Math.max(1, goal),
       kind: T.foodDays == null ? '' : daysKind(T.foodDays, goal), sub: `${n0(T.foodKcal)} cal stored`, onclick: () => go('food') }),
-    ring({ title: 'Drinking and cooking water', big: T.waterDays == null ? '-' : n0(T.waterDays), unit: 'days', frac: T.waterDays == null ? 0 : T.waterDays / Math.max(1, goal),
+    ring({ title: 'Drinking and cooking water', big: dayStr(T.waterDays, n0), unit: 'days', frac: T.waterDays == null ? 0 : T.waterDays / Math.max(1, goal),
       kind: T.waterDays == null ? '' : daysKind(T.waterDays, goal), sub: `${n0(T.gallons)} gal to drink or cook`, onclick: () => go('water') }),
     ring({ title: 'Homestead', big: H.coveragePct == null ? '-' : H.coveragePct, unit: H.coveragePct == null ? '' : '%', frac: H.coveragePct == null ? 0 : Math.min(1, H.coveragePct / 100),
       kind: H.coveragePct == null ? '' : (H.coveragePct >= 100 ? 'good' : H.coveragePct >= 50 ? 'warn' : 'crit'), sub: H.sustainable ? 'feeds your group' : 'of daily food', onclick: () => go('homestead', 'animals') }));
   root.append(h('div', { class: 'hero' },
-    h('div', { class: 'hero-top' }, h('div', { class: 'hero-lbl' }, 'READY FOR'), h('div', { class: 'hero-big' }, have == null ? '-' : n0(have), h('small', null, 'days')),
+    h('div', { class: 'hero-top' }, h('div', { class: 'hero-lbl' }, 'READY FOR'), h('div', { class: 'hero-big' }, dayStr(have, n0), h('small', null, 'days')),
       h('div', { class: 'hero-sub' }, have == null ? 'Add your group, food and water' : `of food and water, goal ${goal} days`)),
     bar(have == null ? 0 : have / Math.max(1, goal), have == null ? '' : daysKind(have, goal)),
     rings));
@@ -92,6 +112,7 @@ export function render(root) {
       : (st.needs.count && st.water.length ? h('p', { class: 'good-t' }, `You have enough drinking and cooking water for ${goal} days.`) : null))));
 
   root.append(homesteadPanel(st));
+  const fp = feedPanel(st); if (fp) root.append(fp);
 
   if (st.needs.count) {
     root.append(panel('Your goal', h('div', { class: 'panel-body' },
@@ -121,7 +142,7 @@ function goalRow(label, days, target, have, need, unitWord) {
     ? h('span', { class: 'warn-t' }, `Add ${n0(need)} ${unitWord} to reach ${target} days.`)
     : h('span', { class: 'good-t' }, `You have enough for ${target} days.`);
   return h('div', { class: 'goal' },
-    h('div', { class: 'goal-top' }, h('strong', null, label), h('span', { class: 'dim' }, days == null ? '-' : `${n1(days)} of ${target} days`)),
+    h('div', { class: 'goal-top' }, h('strong', null, label), h('span', { class: 'dim' }, days == null ? '-' : (days >= 3650 ? `refill covers your ${target} days` : `${n1(days)} of ${target} days`))),
     bar(days == null ? 0 : days / Math.max(1, target), kind),
     h('div', { class: 'hint' }, have, ' ', gap));
 }

@@ -93,6 +93,32 @@ test('water is labelled drinking, cooking or non-potable', async () => {
   for (const w of (await t.call('GET', '/api/state')).j.water.filter((x) => x.name === 'odd')) await t.call('DELETE', `/api/c/water/${w.id}`);
 });
 
+test('water that serves for both drinking and cooking, and rain refill', async () => {
+  const s0 = (await t.call('GET', '/api/state')).j;
+  const base = s0.totals.waterDays;                                  // jugs only (drinking)
+  const tank = (await t.call('POST', '/api/c/water', { name: 'Rain tank', use: 'both', qty: 1, gallonsEach: 400, capacity: 400, catchment: 300 })).j.rec;
+  assert.equal(tank.use, 'both'); assert.equal(tank.catchment, 300);
+  let s = (await t.call('GET', '/api/state')).j;
+  assert.equal(s.totals.gallons, 20 + 400);                          // both counts once, not twice
+  // without rain data the tank is just stored water: (20 + 400) drinkable, need 1.375 to drink and 2.75 in all
+  assert.equal(s.totals.waterDays, Math.round(Math.min(420 / 1.375, 420 / 2.75) * 10) / 10);
+  assert.ok(s.totals.waterDays > base);
+  assert.equal(s.totals.waterLevels.both.refillPerMonth, 0);
+  // rainfall known: cautious refill from the driest month
+  await t.call('PUT', '/api/settings', { rain: { monthly: [1, 2, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2], avg: [3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3], years: 10 } });
+  s = (await t.call('GET', '/api/state')).j;
+  const perDay = 300 * (1 / 30.4) * 0.623 * 0.8;                     // 1 inch in the driest month, 80% collected
+  assert.equal(s.totals.waterLevels.both.refillPerDay, Math.round(perDay * 10) / 10);
+  assert.equal(s.totals.waterLevels.both.refillPerMonth, Math.round(perDay * 30.4));
+  assert.ok(s.totals.waterDays > 420 / 2.75);                        // refill stretches the supply
+  // a big enough catchment means the refill covers daily use
+  await t.call('PUT', `/api/c/water/${tank.id}`, { name: 'Rain tank', use: 'both', qty: 1, gallonsEach: 400, capacity: 400, catchment: 3000 });
+  s = (await t.call('GET', '/api/state')).j;
+  assert.equal(s.totals.waterDays, 9999);
+  await t.call('DELETE', `/api/c/water/${tank.id}`);
+  await t.call('PUT', '/api/settings', { rain: null });
+});
+
 test('homestead: garden beds and animals vs the group', async () => {
   const bed = await t.call('POST', '/api/c/plots', { name: 'Potato patch', type: 'staples', sqft: 1000 });
   assert.equal(bed.j.rec.kcalPerSqft, 250);
@@ -152,7 +178,7 @@ test('location lookup uses the weather service only when asked', async () => {
       const doy = (d - Date.UTC(y, 0, 1)) / 864e5;
       mins.push(doy >= 110 && doy <= 285 ? 50 : 20);              // frost until ~Apr 20, again from ~Oct 13
     }
-    return { ok: true, json: async () => ({ daily: { time: times, temperature_2m_min: mins } }) };
+    return { ok: true, json: async () => ({ daily: { time: times, temperature_2m_min: mins, precipitation_sum: times.map(() => 0.1) } }) };
   };
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-'));
   const t2 = await boot(dir2, { fetch: stub });
@@ -164,6 +190,15 @@ test('location lookup uses the weather service only when asked', async () => {
     assert.equal(saved.settings.location.label, 'Sunman, Indiana, US');
     assert.equal(saved.settings.frost.auto, true);
     assert.equal(saved.settings.frost.last, '04-20'); assert.equal(saved.settings.frost.first, '10-14');
+    assert.ok(seen[1].includes('precipitation_sum') && seen[1].includes('precipitation_unit=inch'));
+    assert.equal(saved.settings.rain.years, 10);
+    assert.equal(saved.settings.rain.monthly[0], 3.1);                 // 0.1 in a day x 31 days
+    assert.equal(saved.settings.rain.monthly[1], 2.8);                 // 28 days in a non-leap Feb, driest quartile
+    // refresh on demand for an already-saved place
+    await t2.call('PUT', '/api/settings', { rain: null });
+    assert.equal((await t2.call('GET', '/api/state')).j.settings.rain, null);
+    assert.equal((await t2.call('POST', '/api/rain/refresh')).status, 200);
+    assert.equal((await t2.call('GET', '/api/state')).j.settings.rain.monthly.length, 12);
     assert.equal((await t2.call('POST', '/api/location/save', { lat: 'x', lon: 1 })).status, 400);
     await t2.call('DELETE', '/api/location');
     assert.equal((await t2.call('GET', '/api/state')).j.settings.location.lat, null);
@@ -203,7 +238,7 @@ test('widgets', async () => {
   assert.equal(w1.type, 'text-with-progress'); assert.ok(w1.progress >= 0 && w1.progress <= 1);
   assert.equal(w2.type, 'four-stats'); assert.equal(w2.items.length, 4);
   const w3 = (await t.call('GET', '/widgets/water')).j; const w4 = (await t.call('GET', '/widgets/homestead')).j;
-  assert.equal(w3.type, 'three-stats'); assert.deepEqual(w3.items.map((i) => i.title), ['Drinking', 'Cooking', 'Non-potable']);
+  assert.equal(w3.type, 'four-stats'); assert.deepEqual(w3.items.map((i) => i.title), ['Drinking', 'Cooking', 'Both', 'Non-potable']);
   assert.equal(w4.type, 'text-with-progress'); assert.ok(w4.progress >= 0 && w4.progress <= 1);
   assert.equal((await fetch(t.base + '/widgets/attention')).status, 404);
 });
@@ -261,4 +296,40 @@ test('calc: age factors', () => {
   assert.equal(calc.kcalFactor(1), 0.4); assert.equal(calc.kcalFactor(30), 1); assert.equal(calc.kcalFactor(70), 0.9);
   assert.equal(calc.waterFactor(1), 0.5); assert.equal(calc.waterFactor(10), 0.75); assert.equal(calc.waterFactor(20), 1);
   assert.equal(D.normalize({ v: 2, settings: {}, members: [{ name: 'A', age: 5 }, { name: '' }] }).members.length, 1);
+});
+
+test('animal feed: needs, grazing credit by season, stored feed, widget', async () => {
+  const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-feed-'));
+  const mk = (iso) => boot(dir4, { now: () => new Date(iso) });
+  let t4 = await mk('2026-07-01T12:00:00Z');
+  try {
+    await t4.call('PUT', '/api/settings', { frost: { last: '04-20', first: '10-14' }, targetDays: 60 });
+    await t4.call('POST', '/api/c/members', { name: 'A', age: 40 });
+    await t4.call('POST', '/api/c/animals', { kind: 'hens', count: 12 });
+    await t4.call('POST', '/api/c/animals', { kind: 'cow-milk', count: 2, pastureAcres: 3 });
+    await t4.call('POST', '/api/c/animals', { kind: 'rabbits', count: 24 });
+    const bad = await t4.call('POST', '/api/c/feed', { name: 'x', group: 'nope', qty: 1, lbsEach: 50 });
+    assert.equal(bad.status, 400);
+    await t4.call('POST', '/api/c/feed', { name: 'Layer pellets', group: 'poultry', qty: 4, lbsEach: 50 });
+    const hay = (await t4.call('POST', '/api/c/feed', { name: 'Hay', group: 'cattle', qty: 10, lbsEach: 800 })).j.rec;
+    let s = (await t4.call('GET', '/api/state')).j;
+    const g = (id) => s.totals.feed.groups.find((x) => x.id === id);
+    assert.equal(s.totals.feed.inSeason, true);
+    assert.equal(g('poultry').needLbDay, 3); assert.equal(g('poultry').daysNoGrazing, 66.7);
+    assert.equal(g('cattle').needLbDay, 56); assert.ok(g('cattle').grazePctNow > 0);   // pasture helps in season
+    assert.equal(g('cattle').daysNoGrazing, 142.9);                                      // but plan on none
+    assert.equal(g('rabbits').stockLb, 0); assert.ok(g('rabbits').needMoreLb > 0);
+    assert.equal(s.totals.feed.minDays, 0);
+    await t4.call('POST', `/api/c/feed/${hay.id}/adjust`, { delta: -1 });
+    s = (await t4.call('GET', '/api/state')).j;
+    assert.equal(g('cattle').stockLb, 7200);
+    assert.equal((await t4.call('GET', '/widgets/feed')).j.type, 'text-with-progress');
+  } finally { t4.ctx.store.flush(); t4.server.close(); }
+  // winter: no grazing credit at all
+  const t5 = await mk('2026-12-15T12:00:00Z');
+  try {
+    const s = (await t5.call('GET', '/api/state')).j;
+    assert.equal(s.totals.feed.inSeason, false);
+    assert.equal(s.totals.feed.groups.find((x) => x.id === 'cattle').grazeLbDay, 0);
+  } finally { t5.server.close(); fs.rmSync(dir4, { recursive: true, force: true }); }
 });

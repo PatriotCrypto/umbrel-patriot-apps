@@ -8,6 +8,34 @@
 // kcal: calories per unit.  serv: servings per unit (an egg serving is 2 eggs,
 // a meat serving is 4 oz, a milk serving is 1 cup, a honey serving is 1 tbsp).
 
+// Feed. Each kind belongs to a feed group (what you buy and store for it).
+// feedLb: pounds of feed per animal, as fed. feedMode 'day' = per animal per day;
+// 'year' = the whole raising of one animal that is processed (spread over 12 months).
+// grazePct: the most of its feed that grazing can ever supply, in the growing season.
+const FEED_GROUPS = [
+  { id: 'poultry', label: 'Chickens, ducks and turkeys' },
+  { id: 'rabbits', label: 'Rabbits' },
+  { id: 'cattle',  label: 'Cows and cattle' },
+  { id: 'goats',   label: 'Goats and sheep' },
+  { id: 'pigs',    label: 'Pigs' },
+];
+const feedGroupById = (id) => FEED_GROUPS.find((g) => g.id === id) || null;
+const FEED = {
+  'hens':      { group: 'poultry', feedLb: 0.25, feedMode: 'day',  grazePct: 25 },
+  'ducks':     { group: 'poultry', feedLb: 0.3,  feedMode: 'day',  grazePct: 25 },
+  'cow-milk':  { group: 'cattle',  feedLb: 28,   feedMode: 'day',  grazePct: 100 },
+  'goat-milk': { group: 'goats',   feedLb: 5,    feedMode: 'day',  grazePct: 100 },
+  'bees':      { group: 'none',    feedLb: 0,    feedMode: 'day',  grazePct: 0 },
+  'broilers':  { group: 'poultry', feedLb: 18,   feedMode: 'year', grazePct: 25 },
+  'turkeys':   { group: 'poultry', feedLb: 90,   feedMode: 'year', grazePct: 25 },
+  'rabbits':   { group: 'rabbits', feedLb: 20,   feedMode: 'year', grazePct: 30 },
+  'goat-meat': { group: 'goats',   feedLb: 600,  feedMode: 'year', grazePct: 100 },
+  'sheep':     { group: 'goats',   feedLb: 800,  feedMode: 'year', grazePct: 100 },
+  'pigs':      { group: 'pigs',    feedLb: 700,  feedMode: 'year', grazePct: 20 },
+  'beef':      { group: 'cattle',  feedLb: 8000, feedMode: 'year', grazePct: 100 },
+  'other':     { group: 'none',    feedLb: 0,    feedMode: 'day',  grazePct: 0 },
+};
+
 const KINDS = [
   { id: 'hens',     label: 'Laying hens',          product: 'Eggs',         unit: 'eggs', mode: 'month', per: 18,   kcal: 72,   serv: 0.5,  countHint: 'Hens you keep' },
   { id: 'ducks',    label: 'Ducks (eggs)',         product: 'Duck eggs',    unit: 'eggs', mode: 'month', per: 17,   kcal: 130,  serv: 0.5,  countHint: 'Ducks you keep' },
@@ -23,6 +51,8 @@ const KINDS = [
   { id: 'beef',     label: 'Cattle for beef',      product: 'Beef',         unit: 'lb',   mode: 'year',  per: 400,  kcal: 1000, serv: 4,    countHint: 'Cattle you process per year' },
   { id: 'other',    label: 'Something else',       product: '',             unit: '',     mode: 'month', per: 0,    kcal: 0,    serv: 0,    countHint: 'How many animals' },
 ];
+
+for (const k of KINDS) Object.assign(k, FEED[k.id]);
 
 const kindById = (id) => KINDS.find((k) => k.id === id) || null;
 
@@ -43,4 +73,4 @@ function monthly(a, groupKcalPerDay) {
   };
 }
 
-module.exports = { KINDS, kindById, monthly };
+module.exports = { KINDS, kindById, monthly, FEED_GROUPS, feedGroupById };

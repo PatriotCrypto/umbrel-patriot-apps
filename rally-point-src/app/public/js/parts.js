@@ -53,6 +53,9 @@ export function tank(o) {
       o.sub ? h('div', { class: 't-sub' }, o.sub) : null));
 }
 
+// days as text: very large means rain refill covers the need, so it never runs out
+export const dayStr = (d, f) => (d == null ? '-' : d >= 3650 ? '\u221e' : (f || n1)(d));
+
 // bar colour for "days I have" against the goal
 export function daysKind(days, target) {
   if (days == null) return 'crit';

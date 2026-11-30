@@ -1,7 +1,7 @@
 // Homestead: where you are decides when to plant and harvest; animals turn into monthly food.
 import { h, badge, btn, n0, n1, toast, clear } from './ui.js';
 import { RP, api, act, go } from './core.js';
-import { viewHead, tabBar, panel, formModal } from './parts.js';
+import { viewHead, tabBar, panel, formModal, dayStr, daysKind } from './parts.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -127,17 +127,23 @@ function editAnimal(a) {
       { key: 'kind', label: 'Animal', type: 'select', options: kinds.map((k) => [k.id, k.label]), value: vals.kind, wide: true },
       { key: 'label', label: 'Name of the animal', value: vals.label || '', hidden: vals.kind !== 'other', placeholder: 'Quail, alpacas, bison...' },
       { key: 'count', label: 'How many', type: 'number', step: '1', min: 0, value: vals.count, req: true, hint: startKind.countHint },
+      { key: 'pastureAcres', label: 'Grazing land, acres (optional)', type: 'number', min: 0, value: vals.pastureAcres || '', hint: 'Acres of pasture these animals graze. Leave it empty if they get none. Grazing then covers part of their feed in the growing season.' },
       { key: 'product', label: 'What it makes', value: src.product || '', adv: true },
       { key: 'unit', label: 'Measured in', value: src.unit || '', adv: true, placeholder: 'eggs, gal, lb' },
       { key: 'mode', label: 'Counted', type: 'select', options: [['month', 'Each month'], ['year', 'Once, per animal processed'] ], value: src.mode || 'month', adv: true, hidden: vals.kind !== 'other' },
       { key: 'per', label: 'Amount from each animal', type: 'number', min: 0, value: src.per, adv: true },
       { key: 'kcal', label: 'Calories per unit', type: 'number', min: 0, value: src.kcal, adv: true },
       { key: 'serv', label: 'Servings per unit', type: 'number', min: 0, value: src.serv, adv: true, hint: 'Egg serving = 2 eggs, meat = 4 oz, milk = 1 cup.' },
+      { key: 'group', label: 'Feed it eats', type: 'select', options: [['none', 'None (no feed to store)']].concat(RP.meta.feedGroups.map((g) => [g.id, g.label])), value: src.group || 'none', adv: true },
+      { key: 'feedLb', label: 'Pounds of feed', type: 'number', min: 0, value: src.feedLb, adv: true, hint: 'As fed, in pounds. A laying hen eats about a quarter pound a day.' },
+      { key: 'feedMode', label: 'Counted', type: 'select', options: [['day', 'Per animal, each day'], ['year', 'In all, for each animal raised and processed']], value: src.feedMode || 'day', adv: true },
+      { key: 'grazePct', label: 'Most of its feed grazing can cover (%)', type: 'number', min: 0, step: '1', value: src.grazePct != null ? src.grazePct : 0, adv: true, hint: 'Cows and goats can live on grass in season. Chickens and rabbits only get a part of their food from it.' },
     ],
     onField: (key, val, inputs) => {
       if (key !== 'kind') return;
       const k = kindOf(val); if (!k) return;
       inputs.product.value = k.product; inputs.unit.value = k.unit; inputs.per.value = k.per; inputs.kcal.value = k.kcal; inputs.serv.value = k.serv; inputs.mode.value = k.mode;
+      inputs.group.value = k.group; inputs.feedLb.value = k.feedLb; inputs.feedMode.value = k.feedMode; inputs.grazePct.value = k.grazePct;
       setUnits(k, val === 'other');
       if (val === 'other') fm.details.open = true;
     },
@@ -241,8 +247,67 @@ function beds(root) {
   root.append(h('p', { class: 'hint' }, 'Calorie crops (potatoes, sweet potatoes, dry beans, corn, winter squash) are what feed people. Salad crops and vegetables add vitamins but few calories.'));
 }
 
+// ------------------------------------------------------------------ animal feed
+function editFeed(f) {
+  const groups = RP.meta.feedGroups;
+  const vals = f || {};
+  formModal({
+    title: f ? 'Edit feed' : 'Add feed',
+    note: 'Add what you have stored for your animals: bags of feed, bales of hay, buckets of grain.',
+    fields: [
+      { key: 'name', label: 'What is it', value: vals.name, req: true, wide: true, placeholder: 'Layer pellets, round bales, rabbit pellets...' },
+      { key: 'group', label: 'Which animals eat it', type: 'select', options: groups.map((g) => [g.id, g.label]), value: vals.group || groups[0].id, wide: true },
+      { key: 'qty', label: 'How many', type: 'number', value: vals.qty != null ? vals.qty : 1, req: true, min: 0, hint: 'Bags, bales or buckets.' },
+      { key: 'lbsEach', label: 'Pounds in each', type: 'number', value: vals.lbsEach, req: true, min: 0, hint: 'A feed bag is usually 50. A small square bale is about 50 and a round bale 600 to 1,000.' },
+    ],
+    preview: (v) => { const t = (+v.qty || 0) * (+v.lbsEach || 0); return t > 0 ? `That is ${n0(t)} pounds in all.` : ''; },
+    onSave: (v) => act(() => (f ? api('PUT', '/api/c/feed/' + f.id, v) : api('POST', '/api/c/feed', v)), f ? 'Saved' : 'Added'),
+    onDelete: f ? async () => act(() => api('DELETE', '/api/c/feed/' + f.id), 'Deleted') : null,
+  });
+}
+
+function feed(root) {
+  const st = RP.st; const F = st.totals.feed; const goal = st.settings.targetDays;
+  root.append(h('div', { class: 'toolbar' }, h('span', { class: 'dim' }, 'How long the feed you have stored lasts for your animals, counting grazing.'), h('div', { class: 'spacer' }), btn('+ Add feed', () => editFeed(null), 'primary')));
+  if (!F.groups.length) {
+    root.append(panel(null, h('div', { class: 'empty' }, 'No animals that eat feed yet. Add them on the ', h('a', { href: '#/homestead/animals' }, 'Animals'), ' tab, then add the feed you store here.')));
+    return;
+  }
+  root.append(h('p', { class: F.inSeason ? 'good-t' : 'dim' }, F.inSeason
+    ? `It is grazing season (about ${F.seasonDays} days a year, worked out from your frost dates). Grazing covers part of the feed below.`
+    : 'It is outside grazing season, so the feed below counts with no grazing.'));
+  const tbl = h('table', { class: 'tbl' },
+    h('thead', null, h('tr', null, ['Animals', 'Eat a day', 'Grazing covers', 'Stored', 'Lasts now', 'With no grazing', `Add for ${goal} days`].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
+    h('tbody', null, F.groups.map((g) => h('tr', null,
+      h('td', null, g.label, h('div', { class: 'dim small' }, `${n0(g.animals)} ${g.animals === 1 ? 'animal' : 'animals'}${g.pastureAcres ? `, ${n1(g.pastureAcres)} acres of pasture` : ''}`)),
+      h('td', { class: 'num', 'data-label': 'Eat a day' }, g.needLbDay > 0 ? `${n1(g.needLbDay)} lb` : '-'),
+      h('td', { class: 'num', 'data-label': 'Grazing' }, g.needLbDay > 0 ? `${g.grazePctNow}%` : '-'),
+      h('td', { class: 'num', 'data-label': 'Stored' }, `${n0(g.stockLb)} lb`),
+      h('td', { class: 'num', 'data-label': 'Lasts now' }, g.needLbDay > 0 ? dayStr(g.daysNow, n0) + ' days' : '-'),
+      h('td', { class: 'num ' + (g.needLbDay > 0 ? daysKind(g.daysNoGrazing, goal) + '-t' : ''), 'data-label': 'No grazing' }, g.needLbDay > 0 ? n0(g.daysNoGrazing) + ' days' : '-'),
+      h('td', { class: 'num', 'data-label': 'Need more' }, g.needMoreLb > 0 ? `${n0(g.needMoreLb)} lb` : (g.needLbDay > 0 ? h('span', { class: 'good-t' }, 'Enough') : '-'))))));
+  root.append(panel(null, h('div', { class: 'tbl-wrap' }, tbl)));
+  if (st.feedItems.length) {
+    const items = st.feedItems.slice().sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+    const gl = (id) => (RP.meta.feedGroups.find((x) => x.id === id) || {}).label || id;
+    const t2 = h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, ['Feed', 'How many', 'Pounds each', 'Pounds'].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
+      h('tbody', null, items.map((f) => h('tr', { class: 'click', onclick: () => editFeed(f) },
+        h('td', null, f.name, ' ', h('span', { class: 'dim small' }, gl(f.group))),
+        h('td', { class: 'num', 'data-label': 'How many', onclick: (ev) => ev.stopPropagation() },
+          h('span', { class: 'inv-qty' },
+            h('button', { class: 'qbtn', title: 'One less', onclick: () => act(() => api('POST', `/api/c/feed/${f.id}/adjust`, { delta: -1 })) }, '\u2212'),
+            h('span', { class: 'q' }, n0(f.qty)),
+            h('button', { class: 'qbtn', title: 'One more', onclick: () => act(() => api('POST', `/api/c/feed/${f.id}/adjust`, { delta: 1 })) }, '+'))),
+        h('td', { class: 'num', 'data-label': 'Each' }, n0(f.lbsEach)),
+        h('td', { class: 'num', 'data-label': 'Pounds' }, n0(f.totalLb)))))); 
+    root.append(panel('Feed you have', h('div', { class: 'tbl-wrap' }, t2)));
+  }
+  root.append(h('p', { class: 'hint' }, 'The "no grazing" column is the safe one to plan on: it is how long your stored feed lasts in winter or a drought. Feed needs and how much grass gives are typical figures. Change them for each animal under Animals, in "Adjust the numbers". Pasture is counted at a cautious 4,000 pounds of usable forage per acre a year.'));
+}
+
 export function render(root, sub) {
-  const tab = sub === 'animals' ? 'animals' : sub === 'beds' ? 'beds' : 'garden';
-  root.append(viewHead('Homestead'), tabBar([['garden', 'Planting'], ['beds', 'Garden beds'], ['animals', 'Animals']], tab, (t) => go('homestead', t === 'garden' ? '' : t)));
-  if (tab === 'garden') garden(root); else if (tab === 'beds') beds(root); else animals(root);
+  const tab = ['animals', 'beds', 'feed'].includes(sub) ? sub : 'garden';
+  root.append(viewHead('Homestead'), tabBar([['garden', 'Planting'], ['beds', 'Garden beds'], ['animals', 'Animals'], ['feed', 'Animal feed']], tab, (t) => go('homestead', t === 'garden' ? '' : t)));
+  if (tab === 'garden') garden(root); else if (tab === 'beds') beds(root); else if (tab === 'feed') feed(root); else animals(root);
 }

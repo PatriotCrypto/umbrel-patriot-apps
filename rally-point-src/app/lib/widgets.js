@@ -1,7 +1,7 @@
 'use strict';
 // JSON for the umbrelOS home-screen widgets (reached by umbrelOS over the Docker network).
 
-const dayText = (d) => (d == null ? '-' : String(Math.round(d)));
+const dayText = (d) => (d == null ? '-' : d >= 3650 ? '\u221e' : String(Math.round(d)));
 
 function readinessWidget(sum, settings) {
   const T = settings.targetDays;
@@ -35,11 +35,12 @@ const gal = (g) => (g >= 10000 ? Math.round(g / 1000) + 'k' : String(Math.round(
 function waterWidget(sum) {
   const L = sum.totals.waterLevels;
   return {
-    type: 'three-stats',
+    type: 'four-stats',
     link: '',
     items: [
       { title: 'Drinking', text: gal(L.drink.gallons), subtext: 'gal' },
       { title: 'Cooking', text: gal(L.cook.gallons), subtext: 'gal' },
+      { title: 'Both', text: gal(L.both.gallons), subtext: 'gal' },
       { title: 'Non-potable', text: gal(L.other.gallons), subtext: 'gal' },
     ],
   };
@@ -57,4 +58,17 @@ function homesteadWidget(sum, settings) {
   };
 }
 
-module.exports = { readinessWidget, suppliesWidget, waterWidget, homesteadWidget };
+function feedWidget(sum) {
+  const F = sum.totals.feed; const d = F.minDays;
+  const worst = F.groups.filter((x) => x.needLbDay > 0).sort((a, b) => a.daysNoGrazing - b.daysNoGrazing)[0];
+  return {
+    type: 'text-with-progress',
+    link: '',
+    title: 'Animal feed',
+    text: d == null ? '-' : dayText(d),
+    progressLabel: d == null ? 'Add animals that eat feed' : `days of feed with no grazing (${worst.label.toLowerCase()})`,
+    progress: d == null ? 0 : Math.max(0, Math.min(1, d / 90)),
+  };
+}
+
+module.exports = { readinessWidget, suppliesWidget, waterWidget, homesteadWidget, feedWidget };

@@ -76,12 +76,36 @@ function frostFromDaily(times, mins) {
   };
 }
 
-async function frostDates(lat, lon, fetchFn, now) {
-  const y = (now || new Date()).getUTCFullYear();
-  const url = ARCHIVE + '?latitude=' + lat + '&longitude=' + lon + '&start_date=' + (y - 10) + '-01-01&end_date=' + (y - 1) + '-12-31&daily=temperature_2m_min&temperature_unit=fahrenheit&timezone=auto';
-  const j = await getJson(fetchFn, url);
-  if (!j.daily || !Array.isArray(j.daily.time)) throw new Error('The weather service did not return data for that place.');
-  return frostFromDaily(j.daily.time, j.daily.temperature_2m_min);
+// Rain by calendar month from daily totals in inches. For each month we keep the
+// average AND a cautious figure: the 25th percentile of that month across the
+// years (a drier-than-usual year), so supply planning does not lean on wet years.
+function rainFromDaily(times, precip) {
+  const sums = {};   // 'YYYY-MM' -> inches
+  const days = {};   // year -> days with data
+  for (let i = 0; i < times.length; i++) {
+    if (precip[i] == null) continue;
+    const ym = times[i].slice(0, 7); const y = times[i].slice(0, 4);
+    sums[ym] = (sums[ym] || 0) + precip[i]; days[y] = (days[y] || 0) + 1;
+  }
+  const years = Object.keys(days).filter((y) => days[y] >= 300);
+  if (!years.length) return null;
+  const monthly = []; const avg = [];
+  for (let m = 1; m <= 12; m++) {
+    const v = years.map((y) => sums[y + '-' + String(m).padStart(2, '0')] || 0).sort((a, b) => a - b);
+    monthly.push(Math.round(v[Math.floor(0.25 * (v.length - 1))] * 100) / 100);
+    avg.push(Math.round((v.reduce((t, x) => t + x, 0) / v.length) * 100) / 100);
+  }
+  return { monthly, avg, years: years.length };
 }
 
-module.exports = { geocode, frostDates, frostFromDaily };
+async function frostDates(lat, lon, fetchFn, now) {
+  const y = (now || new Date()).getUTCFullYear();
+  const url = ARCHIVE + '?latitude=' + lat + '&longitude=' + lon + '&start_date=' + (y - 10) + '-01-01&end_date=' + (y - 1) + '-12-31&daily=temperature_2m_min,precipitation_sum&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto';
+  const j = await getJson(fetchFn, url);
+  if (!j.daily || !Array.isArray(j.daily.time)) throw new Error('The weather service did not return data for that place.');
+  const frost = frostFromDaily(j.daily.time, j.daily.temperature_2m_min);
+  const rain = Array.isArray(j.daily.precipitation_sum) ? rainFromDaily(j.daily.time, j.daily.precipitation_sum) : null;
+  return Object.assign({}, frost, { rain });
+}
+
+module.exports = { geocode, frostDates, frostFromDaily, rainFromDaily };

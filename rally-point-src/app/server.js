@@ -48,6 +48,7 @@ function createApp(opts) {
       water: sum.water,
       animals: sum.animals,
       plots: sum.plots,
+      feedItems: sum.feedItems,
       needs: { kcal: sum.needs.kcal, water: sum.needs.water, waterDrink: sum.needs.waterDrink, waterCook: sum.needs.waterCook, waterOther: sum.needs.waterOther, count: sum.needs.count },
       totals: sum.totals,
       calendar: crops.calendar(s.frost, year),
@@ -82,7 +83,7 @@ function createApp(opts) {
   // ---------------------------------------------------------------- reads
   app.get('/healthz', (req, res) => res.json({ ok: true, version: pkg.version }));
   app.get('/api/state', (req, res) => res.json(buildState()));
-  app.get('/api/meta', (req, res) => res.json({ kinds: animals.KINDS, water: info.WATER, radio: info.RADIO, plotTypes: D.PLOT_TYPES }));
+  app.get('/api/meta', (req, res) => res.json({ kinds: animals.KINDS, water: info.WATER, radio: info.RADIO, plotTypes: D.PLOT_TYPES, feedGroups: animals.FEED_GROUPS }));
 
   // ---------------------------------------------------------------- settings and location
   app.put('/api/settings', (req, res) => {
@@ -108,13 +109,28 @@ function createApp(opts) {
     }
     const patch = { location: { label: b.label, lat, lon } };
     if (frost) patch.frost = { last: frost.last, first: frost.first, auto: true };
+    if (frost && frost.rain) patch.rain = frost.rain;
     store.data.settings = D.cleanSettings(store.data.settings, patch);
     store.save();
     ok(res, { settings: store.data.settings, frost, warning });
   });
 
+  // look up average rainfall for the saved place (cautious monthly figures for rain-fed water)
+  app.post('/api/rain/refresh', async (req, res) => {
+    const loc = store.data.settings.location;
+    if (loc.lat == null) return bad(res, 'Save your location under Homestead first.');
+    if (!fetchFn) return bad(res, 'This server cannot look up weather.', 501);
+    try {
+      const r = await climate.frostDates(loc.lat, loc.lon, fetchFn, nowFn());
+      if (!r.rain) return bad(res, 'The weather service had no rainfall data for that place.', 502);
+      store.data.settings = D.cleanSettings(store.data.settings, { rain: r.rain });
+      store.save();
+      ok(res, { rain: store.data.settings.rain });
+    } catch (e) { bad(res, e.message, 502); }
+  });
+
   app.delete('/api/location', (req, res) => {
-    store.data.settings = D.cleanSettings(store.data.settings, { location: { label: '', lat: null, lon: null }, frost: { last: store.data.settings.frost.last, first: store.data.settings.frost.first, auto: false } });
+    store.data.settings = D.cleanSettings(store.data.settings, { location: { label: '', lat: null, lon: null }, rain: null, frost: { last: store.data.settings.frost.last, first: store.data.settings.frost.first, auto: false } });
     store.save();
     ok(res);
   });
@@ -150,7 +166,7 @@ function createApp(opts) {
 
   // +/- buttons on food and water rows
   app.post('/api/c/:coll/:id/adjust', (req, res) => {
-    if (req.params.coll !== 'food' && req.params.coll !== 'water') return bad(res, 'Not adjustable', 404);
+    if (req.params.coll !== 'food' && req.params.coll !== 'water' && req.params.coll !== 'feed') return bad(res, 'Not adjustable', 404);
     const rec = store.find(req.params.coll, req.params.id);
     if (!rec) return bad(res, 'Not found', 404);
     const delta = parseFloat(req.body && req.body.delta);
@@ -180,6 +196,7 @@ function createApp(opts) {
   app.get('/widgets/readiness', (req, res) => res.json(widgets.readinessWidget(summary(), store.data.settings)));
   app.get('/widgets/supplies', (req, res) => res.json(widgets.suppliesWidget(summary())));
   app.get('/widgets/water', (req, res) => res.json(widgets.waterWidget(summary())));
+  app.get('/widgets/feed', (req, res) => res.json(widgets.feedWidget(summary())));
   app.get('/widgets/homestead', (req, res) => res.json(widgets.homesteadWidget(summary(), store.data.settings)));
 
   // ---------------------------------------------------------------- static files and errors
