@@ -17,7 +17,9 @@ export function render(root) {
   const f = {
     groupName: h('input', { type: 'text', value: s.groupName, maxlength: 40 }),
     calPerDay: h('input', { type: 'number', value: s.calPerDay, min: 800, step: 50, inputmode: 'numeric' }),
-    waterPerDay: h('input', { type: 'number', value: s.waterPerDay, min: 0.25, step: 0.25, inputmode: 'decimal' }),
+    drinkPerDay: h('input', { type: 'number', value: s.drinkPerDay, min: 0.1, step: 0.05, inputmode: 'decimal' }),
+    cookPerDay: h('input', { type: 'number', value: s.cookPerDay, min: 0, step: 0.05, inputmode: 'decimal' }),
+    otherPerDay: h('input', { type: 'number', value: s.otherPerDay, min: 0, step: 0.5, inputmode: 'decimal' }),
     targetDays: h('input', { type: 'number', value: s.targetDays, min: 1, step: 1, inputmode: 'numeric' }),
   };
   const field = (label, el, hint) => h('div', { class: 'field' }, h('label', { class: 'lbl' }, label), el, hint ? h('div', { class: 'hint' }, hint) : null);
@@ -26,9 +28,11 @@ export function render(root) {
       field('Group name', f.groupName),
       field('Goal (days)', f.targetDays, 'How many days of food and water you want to have on hand.'),
       field('Calories per adult per day', f.calPerDay, 'Kids and seniors are scaled down by age.'),
-      field('Gallons of water per adult per day', f.waterPerDay, '1 gallon covers drinking and basic cooking. Use 2 for hot weather.')),
+      field('Drinking water per adult per day (gallons)', f.drinkPerDay, 'Half a gallon is the usual minimum. Use more in hot weather.'),
+      field('Cooking water per adult per day (gallons)', f.cookPerDay, 'Cooking, washing food and dishes, brushing teeth.'),
+      field('Non-potable water per person per day (gallons)', f.otherPerDay, 'Flushing, cleaning and laundry. This is what your pool and other non-drinking water covers.')),
     btn('Save', () => saveSettings({
-      groupName: f.groupName.value, calPerDay: f.calPerDay.value, waterPerDay: f.waterPerDay.value, targetDays: f.targetDays.value,
+      groupName: f.groupName.value, calPerDay: f.calPerDay.value, drinkPerDay: f.drinkPerDay.value, cookPerDay: f.cookPerDay.value, otherPerDay: f.otherPerDay.value, targetDays: f.targetDays.value,
     }, 'Saved'), 'primary'))));
 
   const cur = document.documentElement.getAttribute('data-skin') || 'bunker';

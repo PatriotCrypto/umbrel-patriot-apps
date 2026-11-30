@@ -30,4 +30,31 @@ function suppliesWidget(sum) {
   };
 }
 
-module.exports = { readinessWidget, suppliesWidget };
+const gal = (g) => (g >= 10000 ? Math.round(g / 1000) + 'k' : String(Math.round(g)));
+
+function waterWidget(sum) {
+  const L = sum.totals.waterLevels;
+  return {
+    type: 'three-stats',
+    link: '',
+    items: [
+      { title: 'Drinking', text: gal(L.drink.gallons), subtext: 'gal' },
+      { title: 'Cooking', text: gal(L.cook.gallons), subtext: 'gal' },
+      { title: 'Non-potable', text: gal(L.other.gallons), subtext: 'gal' },
+    ],
+  };
+}
+
+function homesteadWidget(sum, settings) {
+  const H = sum.totals.homestead; const pct = H.coveragePct;
+  return {
+    type: 'text-with-progress',
+    link: '',
+    title: 'Homestead',
+    text: pct == null ? '-' : pct + '%',
+    progressLabel: pct == null ? 'Add your group' : (H.sustainable ? 'feeds your group on its own' : 'of your group\'s food from the homestead'),
+    progress: pct == null ? 0 : Math.max(0, Math.min(1, pct / 100)),
+  };
+}
+
+module.exports = { readinessWidget, suppliesWidget, waterWidget, homesteadWidget };

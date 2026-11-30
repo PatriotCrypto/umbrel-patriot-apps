@@ -9,6 +9,7 @@ const WATER = [
       'Plan on at least 1 gallon per person per day for drinking and basic cooking. Plan on 2 if it is hot, or for anyone nursing, sick or pregnant.',
       'Store water in clean, food-grade containers with tight lids. Keep it out of sunlight and away from fuel and chemicals.',
       'Commercially bottled water: use by the printed date. Water you fill yourself: replace it about every 6 to 12 months.',
+      'Label each supply in Rally Point: Drinking (bottled or treated, safe to drink), Cooking (treat or boil before use), or Non-Potable (flushing, cleaning, laundry). Swimming pool water holds chlorine, stabilizer and other chemicals that boiling and ordinary filters do not remove, so keep it Non-Potable and never drink or cook with it.',
       'Water already in the house counts too: a water heater tank holds 30 to 50 gallons (let it cool, then drain from the bottom valve). Toilet tank water (not the bowl) is safe to treat and drink if no cleaner is in it.',
     ],
   },

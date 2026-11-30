@@ -190,8 +190,59 @@ function animals(root) {
   root.append(h('p', { class: 'hint' }, 'Meat animals are spread over the year: if you process 12 chickens a year, that is 1 chicken a month on average.'));
 }
 
+// ------------------------------------------------------------------ garden beds
+function editBed(b) {
+  const types = RP.meta.plotTypes;
+  const vals = b || { type: types[0].id };
+  const typeOf = (id) => types.find((t) => t.id === id) || types[0];
+  const src = b || typeOf(vals.type);
+  formModal({
+    title: b ? 'Edit garden bed' : 'Add garden bed',
+    note: 'Say what you grow and how much room it has. The calories are a cautious average for a home garden, so change them below if your results differ.',
+    fields: [
+      { key: 'name', label: 'Name', value: vals.name, req: true, wide: true, placeholder: 'Back garden, potato patch, raised beds...' },
+      { key: 'type', label: 'What it mostly grows', type: 'select', options: types.map((t) => [t.id, t.label]), value: vals.type, wide: true },
+      { key: 'sqft', label: 'Square feet', type: 'number', value: vals.sqft, req: true, min: 0, hint: 'Length times width. A 4 by 8 raised bed is 32.' },
+      { key: 'kcalPerSqft', label: 'Calories per square foot per year', type: 'number', value: src.kcalPerSqft != null ? src.kcalPerSqft : src.kcal, adv: true, min: 0 },
+    ],
+    onField: (key, val, inputs) => { if (key === 'type') inputs.kcalPerSqft.value = typeOf(val).kcal; },
+    preview: (v) => {
+      const yr = (+v.sqft || 0) * (+v.kcalPerSqft || 0); const need = RP.st.needs.kcal;
+      return yr > 0 ? `About ${n0(yr)} calories a year, ${n0(yr / 12)} a month${need > 0 ? ` (${n1(yr / 12 / need)} days of food a month for your group)` : ''}.` : '';
+    },
+    onSave: (v) => act(() => (b ? api('PUT', '/api/c/plots/' + b.id, v) : api('POST', '/api/c/plots', v)), b ? 'Saved' : 'Added'),
+    onDelete: b ? async () => act(() => api('DELETE', '/api/c/plots/' + b.id), 'Deleted') : null,
+  });
+}
+
+function beds(root) {
+  const st = RP.st; const H = st.totals.homestead;
+  root.append(h('div', { class: 'toolbar' }, h('span', { class: 'dim' }, 'Your garden beds and roughly how many calories they grow in a year.'), h('div', { class: 'spacer' }), btn('+ Add garden bed', () => editBed(null), 'primary')));
+  if (!st.plots.length) {
+    root.append(panel(null, h('div', { class: 'empty' }, 'No garden beds yet. Press ', h('strong', null, '+ Add garden bed'), ' and tell Rally Point how much you grow.')));
+    return;
+  }
+  const typeName = (id) => (RP.meta.plotTypes.find((t) => t.id === id) || {}).label || id;
+  const tbl = h('table', { class: 'tbl' },
+    h('thead', null, h('tr', null, ['Bed', 'Square feet', 'Calories a year', 'Calories a month'].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
+    h('tbody', null, st.plots.map((b) => h('tr', { class: 'click', onclick: () => editBed(b) },
+      h('td', null, b.name, ' ', h('span', { class: 'dim small' }, typeName(b.type).split(' (')[0])),
+      h('td', { class: 'num', 'data-label': 'Square feet' }, n0(b.sqft)),
+      h('td', { class: 'num', 'data-label': 'A year' }, n0(b.yearKcal)),
+      h('td', { class: 'num', 'data-label': 'A month' }, n0(b.monthKcal))))),
+    h('tfoot', null, h('tr', null, h('td', null, 'All together'), h('td', { class: 'num', 'data-label': 'Square feet' }, n0(H.sqft)),
+      h('td', { class: 'num', 'data-label': 'A year' }, n0(st.plots.reduce((t, b) => t + b.yearKcal, 0))),
+      h('td', { class: 'num', 'data-label': 'A month' }, n0(H.gardenKcal)))));
+  root.append(panel(null, h('div', { class: 'tbl-wrap' }, tbl)));
+  if (st.needs.kcal > 0) {
+    const pct = Math.round((H.gardenKcal / (st.needs.kcal * 30.4)) * 100);
+    root.append(h('p', null, `Your garden covers about ${pct}% of your group's calories on average.`));
+  }
+  root.append(h('p', { class: 'hint' }, 'Calorie crops (potatoes, sweet potatoes, dry beans, corn, winter squash) are what feed people. Salad crops and vegetables add vitamins but few calories.'));
+}
+
 export function render(root, sub) {
-  const tab = sub === 'animals' ? 'animals' : 'garden';
-  root.append(viewHead('Homestead'), tabBar([['garden', 'Garden'], ['animals', 'Animals']], tab, (t) => go('homestead', t === 'garden' ? '' : t)));
-  if (tab === 'garden') garden(root); else animals(root);
+  const tab = sub === 'animals' ? 'animals' : sub === 'beds' ? 'beds' : 'garden';
+  root.append(viewHead('Homestead'), tabBar([['garden', 'Planting'], ['beds', 'Garden beds'], ['animals', 'Animals']], tab, (t) => go('homestead', t === 'garden' ? '' : t)));
+  if (tab === 'garden') garden(root); else if (tab === 'beds') beds(root); else animals(root);
 }

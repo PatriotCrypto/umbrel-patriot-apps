@@ -2,8 +2,8 @@ manifestVersion: 1.1
 id: patriot-rally-point
 category: files
 name: Rally Point
-version: "0.5.0"
-tagline: Food and water tracker for your group
+version: "0.6.0"
+tagline: Food, water and homestead tracker for your group
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-rally-point/icon.svg
 description: >-
   Rally Point answers one question: do you have enough food and water stored for your group, and for how many days?
@@ -12,7 +12,7 @@ description: >-
   Add the people in your group (just a name and age), then add your food and your water. The Console shows days of food, days of water, and exactly how much more you need to reach your goal. Food is entered straight from the Nutrition Facts label, and anything past its best-by date is flagged.
 
 
-  Save your location and the Homestead tab shows the best times to start seeds, plant and harvest. Add chickens, goats, cows, pigs and more to see what they make each month and how many days of food that covers.
+  Label each water supply Drinking, Cooking or Non-Potable and see a tank for each on the Console. Save your location and the Homestead tab shows the best times to start seeds, plant and harvest. Add garden beds and animals to see how close your homestead is to feeding your group.
 
 
   The Info tab has plain water treatment methods (boiling, bleach dosing, filters) and common radio frequencies. Everything stays on your Umbrel. No accounts, no telemetry.
@@ -32,7 +32,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  Rally Point is now a simple food and water tracker. Food is a five-field form based on the Nutrition Facts label, water is a list of containers, and the group is just names and ages. Homestead shows when to plant and harvest for your saved location, and turns your animals into monthly servings and calories for your group. A new Info tab covers water treatment and radio frequencies. Power, fuel, plans, vault, library, planner and upkeep were removed. Your food, water and group carry over automatically, and a full copy of your old data is kept in the app's backups folder.
+  A livelier Console with a big days-ready gauge, rings for food, water and homestead, and a tank for each kind of water. Every water supply is now labeled Drinking, Cooking or Non-Potable, so a swimming pool or rain barrel is never counted as drinking water, and a tank can show how full it is. New Garden beds on the Homestead tab, and a homestead gauge that shows how much of your group's food your animals and garden make, and how long your stored food lasts with them. Two new home-screen widgets show water by type and the homestead. Your existing water is kept as Drinking.
 widgets:
   - id: readiness
     type: text-with-progress
@@ -65,3 +65,31 @@ widgets:
         - title: Expiring
           text: "3"
           subtext: foods
+  - id: water
+    type: three-stats
+    refresh: 5m
+    endpoint: /widgets/water
+    example:
+      type: three-stats
+      link: ""
+      items:
+        - title: Drinking
+          text: "36"
+          subtext: gal
+        - title: Cooking
+          text: "310"
+          subtext: gal
+        - title: Non-potable
+          text: "22k"
+          subtext: gal
+  - id: homestead
+    type: text-with-progress
+    refresh: 5m
+    endpoint: /widgets/homestead
+    example:
+      type: text-with-progress
+      link: ""
+      title: Homestead
+      text: "21%"
+      progressLabel: of your group's food from the homestead
+      progress: 0.21

@@ -1,5 +1,5 @@
 // Reusable view pieces: headings, tiles, panels, and a small form dialog.
-import { h, modal, btn, n0, n1 } from './ui.js';
+import { h, svg, modal, btn, n0, n1 } from './ui.js';
 
 export function viewHead(title, ...right) {
   return h('div', { class: 'view-head' }, h('h2', null, title), h('div', { class: 'spacer' }), ...right);
@@ -21,6 +21,36 @@ export function panel(title, body, ...headExtra) {
   return h('div', { class: 'panel' },
     title ? h('div', { class: 'panel-head' }, h('h3', null, title), h('div', { class: 'spacer' }), ...headExtra) : null,
     body);
+}
+
+// A ring gauge: frac 0..1 around the circle, big text in the middle.
+export function ring(o) {
+  const R = 52; const C = 2 * Math.PI * R;
+  const f = Math.max(0, Math.min(1, o.frac || 0));
+  const el = h(o.onclick ? 'button' : 'div', { class: 'ringbox ' + (o.kind || '') + (o.onclick ? '' : ' static'), onclick: o.onclick, type: o.onclick ? 'button' : null },
+    svg('svg', { viewBox: '0 0 130 130', class: 'ringsvg', role: 'img', 'aria-label': `${o.title}: ${o.big} ${o.unit || ''}` },
+      svg('circle', { class: 'track', cx: 65, cy: 65, r: R, fill: 'none', 'stroke-width': 12 }),
+      svg('circle', { class: 'arc', cx: 65, cy: 65, r: R, fill: 'none', 'stroke-width': 12, 'stroke-linecap': 'round',
+        'stroke-dasharray': `${(C * f).toFixed(1)} ${C.toFixed(1)}`, transform: 'rotate(-90 65 65)' }),
+      svg('text', { class: 'r-big', x: 65, y: o.unit ? 66 : 72, 'text-anchor': 'middle' }, String(o.big)),
+      o.unit ? svg('text', { class: 'r-unit', x: 65, y: 86, 'text-anchor': 'middle' }, o.unit) : null),
+    h('div', { class: 'r-title' }, o.title),
+    o.sub ? h('div', { class: 'r-sub' }, o.sub) : null);
+  return el;
+}
+
+// A water tank: the fill height is how full it is.
+export function tank(o) {
+  const f = Math.max(0, Math.min(1, o.frac || 0));
+  return h(o.onclick ? 'button' : 'div', { class: 'tankcard ' + (o.cls || '') + (o.onclick ? '' : ' static'), onclick: o.onclick, type: o.onclick ? 'button' : null },
+    h('div', { class: 'tank', role: 'img', 'aria-label': `${o.title} ${Math.round(f * 100)} percent` },
+      h('div', { class: 'fill', style: { height: (f * 100).toFixed(0) + '%' } }),
+      h('div', { class: 'pct' }, Math.round(f * 100) + '%')),
+    h('div', { class: 'tk-body' },
+      h('div', { class: 't-title' }, o.title),
+      h('div', { class: 't-big' }, o.big, o.unit ? h('small', null, o.unit) : null),
+      o.days != null ? h('div', { class: 'tk-days' }, o.days) : null,
+      o.sub ? h('div', { class: 't-sub' }, o.sub) : null));
 }
 
 // bar colour for "days I have" against the goal

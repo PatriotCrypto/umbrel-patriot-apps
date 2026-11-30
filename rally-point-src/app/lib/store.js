@@ -19,7 +19,7 @@ class Store {
   }
 
   _blank() {
-    return { v: 2, settings: cleanSettings(null, null), members: [], food: [], water: [], animals: [] };
+    return { v: 2, settings: cleanSettings(null, null), members: [], food: [], water: [], animals: [], plots: [] };
   }
 
   _load() {

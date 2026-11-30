@@ -91,10 +91,10 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
 ### Rally Point
 <img src="patriot-rally-point/icon.svg" width="96" align="right" alt="Rally Point icon">
 
-**A simple food and water tracker for your group.** Do you have enough stored, and for how many days?
+**A simple food, water and homestead tracker for your group.** Do you have enough stored, and for how many days?
 
-- Add your group (just a name and age), your food (straight from the Nutrition Facts label) and your water. The Console shows days of food and water and how much more you need to reach your goal.
-- Homestead: save your location to see the best times to start seeds, plant and harvest, and add animals to see what they make each month and how many days of food that covers.
+- Add your group (just a name and age), your food (straight from the Nutrition Facts label) and your water, labeled Drinking, Cooking or Non-Potable. The Console shows days of food and water, a tank for each kind of water, and how much more you need to reach your goal.
+- Homestead: save your location to see the best times to start seeds, plant and harvest, and add garden beds and animals to see how much of your group's food your homestead makes and how long your stored food lasts with it.
 - Info: plain water treatment methods and common radio frequencies.
 - Four looks, backup and restore. Everything stays on your Umbrel.
 

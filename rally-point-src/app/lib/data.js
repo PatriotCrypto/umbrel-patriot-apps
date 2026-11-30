@@ -12,7 +12,10 @@ const uid = () => crypto.randomBytes(6).toString('base64url');
 const DEFAULTS = {
   groupName: 'My Group',
   calPerDay: 2000,      // calories per adult per day
-  waterPerDay: 1,       // gallons per adult per day (drinking and basic cooking)
+  drinkPerDay: 0.5,     // gallons per adult per day to drink
+  cookPerDay: 0.5,      // gallons per adult per day for cooking and washing food
+  waterPerDay: 1,       // drinking + cooking (kept in step with the two above)
+  otherPerDay: 4,       // gallons per person per day of non-potable water (flushing, cleaning, laundry)
   targetDays: 30,
   location: { label: '', lat: null, lon: null },
   frost: { last: '04-25', first: '10-15', auto: false },
@@ -48,7 +51,21 @@ function cleanSettings(cur, patch) {
   const out = clone(DEFAULTS);
   out.groupName = has(p, 'groupName') ? (str(p.groupName, 40) || DEFAULTS.groupName) : (c.groupName || DEFAULTS.groupName);
   out.calPerDay = num(has(p, 'calPerDay') ? p.calPerDay : c.calPerDay, DEFAULTS.calPerDay, 800, 6000);
-  out.waterPerDay = num(has(p, 'waterPerDay') ? p.waterPerDay : c.waterPerDay, DEFAULTS.waterPerDay, 0.25, 10);
+  // Water: drinking and cooking are stored separately. An older client that only
+  // sends waterPerDay (the total) gets it split in the current ratio.
+  const curDrink = c.drinkPerDay != null ? c.drinkPerDay : (c.waterPerDay != null ? c.waterPerDay / 2 : DEFAULTS.drinkPerDay);
+  const curCook = c.cookPerDay != null ? c.cookPerDay : (c.waterPerDay != null ? c.waterPerDay / 2 : DEFAULTS.cookPerDay);
+  let drink = num(has(p, 'drinkPerDay') ? p.drinkPerDay : curDrink, DEFAULTS.drinkPerDay, 0.1, 5);
+  let cook = num(has(p, 'cookPerDay') ? p.cookPerDay : curCook, DEFAULTS.cookPerDay, 0, 5);
+  if (has(p, 'waterPerDay') && !has(p, 'drinkPerDay') && !has(p, 'cookPerDay')) {
+    const total = num(p.waterPerDay, drink + cook, 0.25, 10);
+    const share = drink + cook > 0 ? drink / (drink + cook) : 0.5;
+    drink = round(total * share, 3); cook = round(total - drink, 3);
+  }
+  out.drinkPerDay = round(drink, 3);
+  out.cookPerDay = round(cook, 3);
+  out.waterPerDay = round(out.drinkPerDay + out.cookPerDay, 3);
+  out.otherPerDay = num(has(p, 'otherPerDay') ? p.otherPerDay : c.otherPerDay, DEFAULTS.otherPerDay, 0, 50);
   out.targetDays = Math.round(num(has(p, 'targetDays') ? p.targetDays : c.targetDays, DEFAULTS.targetDays, 1, 3650));
   const loc = has(p, 'location') && p.location ? p.location : (c.location || {});
   const lat = num(loc.lat, null, -90, 90);
@@ -85,6 +102,8 @@ function cleanFood(input) {
   return { name, qty: round(qty, 3), servings: round(servings, 3), calPerServing: round(calPerServing, 4), expires };
 }
 
+const WATER_USES = ['drink', 'cook', 'other'];   // Drinking, Cooking, Non-Potable
+
 function cleanWater(input) {
   const name = str(input && input.name, 80);
   if (!name) throw new Error('Name is required');
@@ -92,7 +111,28 @@ function cleanWater(input) {
   if (!Number.isFinite(qty)) throw new Error('How many is required');
   const gallonsEach = num(input.gallonsEach, NaN, 0.001, 1e6);
   if (!Number.isFinite(gallonsEach)) throw new Error('Gallons each is required');
-  return { name, qty: round(qty, 3), gallonsEach: round(gallonsEach, 4) };
+  const use = WATER_USES.includes(input.use) ? input.use : 'drink';
+  const capacity = num(input.capacity, 0, 0, 1e9);   // optional: gallons it holds when full (tank, barrel, pool)
+  return { name, use, qty: round(qty, 3), gallonsEach: round(gallonsEach, 4), capacity: round(capacity, 2) };
+}
+
+// Garden beds: what they grow decides a rough calories-per-square-foot-per-year starting point.
+const PLOT_TYPES = [
+  { id: 'staples', label: 'Calorie crops (potatoes, sweet potatoes, beans, corn, squash)', kcal: 250 },
+  { id: 'veg', label: 'Vegetables and greens', kcal: 60 },
+  { id: 'fruit', label: 'Fruit and berries', kcal: 50 },
+  { id: 'other', label: 'Something else', kcal: 100 },
+];
+const plotTypeById = (id) => PLOT_TYPES.find((t) => t.id === id) || null;
+
+function cleanPlot(input) {
+  const name = str(input && input.name, 80);
+  if (!name) throw new Error('Name is required');
+  const type = plotTypeById(input.type) || PLOT_TYPES[0];
+  const sqft = num(input.sqft, NaN, 0, 1e7);
+  if (!Number.isFinite(sqft)) throw new Error('Square feet is required');
+  const kcalPerSqft = num(input.kcalPerSqft, type.kcal, 0, 5000);
+  return { name, type: type.id, sqft: round(sqft, 1), kcalPerSqft: round(kcalPerSqft, 1) };
 }
 
 function cleanAnimal(input) {
@@ -121,7 +161,7 @@ function cleanAnimal(input) {
 const AGE_BY_TYPE = { adult: 30, teen: 15, child: 8, infant: 1, senior: 70 };
 
 function migrate(raw) {
-  const out = { v: 2, settings: clone(DEFAULTS), members: [], food: [], water: [], animals: [] };
+  const out = { v: 2, settings: clone(DEFAULTS), members: [], food: [], water: [], animals: [], plots: [] };
   const old = raw.settings || {};
   const patch = {};
   if (old.groupName) patch.groupName = old.groupName;
@@ -176,13 +216,13 @@ function addMonthsStr(s, n) {
 function normalize(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.v !== 2) return migrate(raw);
-  const out = { v: 2, settings: cleanSettings(raw.settings, null), members: [], food: [], water: [], animals: [] };
+  const out = { v: 2, settings: cleanSettings(raw.settings, null), members: [], food: [], water: [], animals: [], plots: [] };
   const keep = (coll, fn) => {
     for (const r of Array.isArray(raw[coll]) ? raw[coll] : []) {
       try { out[coll].push(Object.assign({ id: r.id || uid(), created: r.created, updated: r.updated }, fn(r))); } catch (e) { /* skip */ }
     }
   };
-  keep('members', cleanMember); keep('food', cleanFood); keep('water', cleanWater); keep('animals', cleanAnimal);
+  keep('members', cleanMember); keep('food', cleanFood); keep('water', cleanWater); keep('animals', cleanAnimal); keep('plots', cleanPlot);
   return out;
 }
 
@@ -191,6 +231,7 @@ const COLL = {
   food: { label: 'food', max: 2000, clean: cleanFood },
   water: { label: 'water', max: 500, clean: cleanWater },
   animals: { label: 'animals', max: 200, clean: cleanAnimal },
+  plots: { label: 'garden bed', max: 200, clean: cleanPlot },
 };
 
-module.exports = { uid, DEFAULTS, COLL, cleanSettings, cleanMember, cleanFood, cleanWater, cleanAnimal, normalize, migrate, KINDS };
+module.exports = { uid, DEFAULTS, COLL, cleanSettings, cleanMember, cleanFood, cleanWater, cleanAnimal, cleanPlot, normalize, migrate, KINDS, WATER_USES, PLOT_TYPES };

@@ -71,6 +71,45 @@ test('food and water math, expiry, adjust', async () => {
   assert.equal((await t.call('POST', '/api/c/food', { name: 'bad', qty: 1 })).status, 400);
 });
 
+test('water is labelled drinking, cooking or non-potable', async () => {
+  // existing jugs (no label) count as drinking
+  let s = (await t.call('GET', '/api/state')).j;
+  assert.equal(s.water[0].use, 'drink');
+  const rain = (await t.call('POST', '/api/c/water', { name: 'Rain barrel', use: 'cook', qty: 1, gallonsEach: 300, capacity: 400 })).j.rec;
+  assert.equal(rain.use, 'cook'); assert.equal(rain.capacity, 400);
+  const pool = (await t.call('POST', '/api/c/water', { name: 'Pool', use: 'other', qty: 1, gallonsEach: 24000, capacity: 24000 })).j.rec;
+  assert.equal((await t.call('POST', '/api/c/water', { name: 'odd', use: 'bogus', qty: 1, gallonsEach: 1 })).j.rec.use, 'drink');
+  s = (await t.call('GET', '/api/state')).j;
+  const L = s.totals.waterLevels;
+  assert.equal(L.drink.gallons, 21);                                 // jugs + the 'odd' one, not rain or pool
+  assert.equal(L.cook.gallons, 300); assert.equal(L.cook.fullPct, 75);
+  assert.equal(L.other.gallons, 24000); assert.equal(L.other.fullPct, 100);
+  assert.equal(s.totals.gallons, 321);                               // drinkable plus cooking only
+  assert.equal(s.totals.gallonsOther, 24000);                        // pool is not counted as drinkable
+  // drinking is the limit: cooking water cannot be drunk
+  assert.equal(s.totals.waterDays, Math.round(Math.min(21 / 1.375, 321 / 2.75) * 10) / 10);
+  assert.equal(L.other.days, Math.round((24000 / 12) * 10) / 10);   // 3 people x 4 gal a day
+  await t.call('DELETE', `/api/c/water/${rain.id}`); await t.call('DELETE', `/api/c/water/${pool.id}`);
+  for (const w of (await t.call('GET', '/api/state')).j.water.filter((x) => x.name === 'odd')) await t.call('DELETE', `/api/c/water/${w.id}`);
+});
+
+test('homestead: garden beds and animals vs the group', async () => {
+  const bed = await t.call('POST', '/api/c/plots', { name: 'Potato patch', type: 'staples', sqft: 1000 });
+  assert.equal(bed.j.rec.kcalPerSqft, 250);
+  assert.equal((await t.call('POST', '/api/c/plots', { name: 'x', sqft: 'abc' })).status, 400);
+  const s = (await t.call('GET', '/api/state')).j;
+  assert.equal(s.plots[0].yearKcal, 250000); assert.equal(s.plots[0].monthKcal, Math.round(250000 / 12));
+  const H = s.totals.homestead;
+  assert.equal(H.gardenKcal, Math.round(250000 / 12));
+  assert.equal(H.coveragePct, Math.round(((H.animalKcal + H.gardenKcal) / 30.4 / 5400) * 100));
+  assert.equal(H.sustainable, false);
+  // a big enough bed feeds the group on its own
+  await t.call('PUT', `/api/c/plots/${bed.j.rec.id}`, { name: 'Farm', type: 'staples', sqft: 20000 });
+  const s2 = (await t.call('GET', '/api/state')).j.totals.homestead;
+  assert.equal(s2.sustainable, true); assert.equal(s2.runwayDays, null);
+  await t.call('DELETE', `/api/c/plots/${bed.j.rec.id}`);
+});
+
 test('animals: monthly output, year mode, custom, validation', async () => {
   const hens = (await t.call('POST', '/api/c/animals', { kind: 'hens', count: 10 })).j.rec;
   assert.equal(hens.per, 18);
@@ -93,6 +132,10 @@ test('settings are clamped and location is optional', async () => {
   await t.call('PUT', '/api/settings', { calPerDay: 99999, waterPerDay: 'abc', targetDays: 14, groupName: '  Gumps  ' });
   let s = (await t.call('GET', '/api/state')).j.settings;
   assert.equal(s.calPerDay, 6000); assert.equal(s.waterPerDay, 1); assert.equal(s.targetDays, 14); assert.equal(s.groupName, 'Gumps');
+  await t.call('PUT', '/api/settings', { drinkPerDay: 0.75, cookPerDay: 0.25, otherPerDay: 6 });
+  s = (await t.call('GET', '/api/state')).j.settings;
+  assert.equal(s.drinkPerDay, 0.75); assert.equal(s.cookPerDay, 0.25); assert.equal(s.waterPerDay, 1); assert.equal(s.otherPerDay, 6);
+  await t.call('PUT', '/api/settings', { drinkPerDay: 0.5, cookPerDay: 0.5, otherPerDay: 4 });
   await t.call('PUT', '/api/settings', { calPerDay: 2000, targetDays: 30, frost: { last: '5-1', first: '13-40' } });
   s = (await t.call('GET', '/api/state')).j.settings;
   assert.equal(s.frost.last, '05-01'); assert.equal(s.frost.first, '10-15');   // bad date ignored
@@ -159,6 +202,9 @@ test('widgets', async () => {
   const w1 = (await t.call('GET', '/widgets/readiness')).j; const w2 = (await t.call('GET', '/widgets/supplies')).j;
   assert.equal(w1.type, 'text-with-progress'); assert.ok(w1.progress >= 0 && w1.progress <= 1);
   assert.equal(w2.type, 'four-stats'); assert.equal(w2.items.length, 4);
+  const w3 = (await t.call('GET', '/widgets/water')).j; const w4 = (await t.call('GET', '/widgets/homestead')).j;
+  assert.equal(w3.type, 'three-stats'); assert.deepEqual(w3.items.map((i) => i.title), ['Drinking', 'Cooking', 'Non-potable']);
+  assert.equal(w4.type, 'text-with-progress'); assert.ok(w4.progress >= 0 && w4.progress <= 1);
   assert.equal((await fetch(t.base + '/widgets/attention')).status, 404);
 });
 
@@ -200,7 +246,8 @@ test('upgrade from 0.4.x keeps food, water and the group and saves a full copy',
     assert.equal(kit.servings, 712); assert.ok(Math.abs(kit.totalKcal - 139600) <= 1); assert.equal(kit.expires, '2046-05-01');
     const beans = s.food.filter((f) => f.name === 'Pinto beans');
     assert.deepEqual(beans.map((b) => [b.qty, b.expires]).sort(), [[2, '2031-01-01'], [3, '2030-01-01']]);
-    assert.equal(s.water[0].totalGallons, 30);
+    assert.equal(s.water[0].totalGallons, 30); assert.equal(s.water[0].use, 'drink');
+    assert.equal(s.settings.drinkPerDay, 0.75); assert.equal(s.settings.cookPerDay, 0.75);
     assert.equal(s.food.length + s.water.length, 4);                       // generator not carried over
     const saved = JSON.parse(fs.readFileSync(path.join(dir3, 'backups', 'before-0.5-upgrade.json'), 'utf8'));
     assert.equal(saved.items.length, 4); assert.equal(saved.vaultThing, 'kept in the backup copy only');

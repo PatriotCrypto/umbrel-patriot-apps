@@ -47,7 +47,8 @@ function createApp(opts) {
       food: sum.food,
       water: sum.water,
       animals: sum.animals,
-      needs: { kcal: sum.needs.kcal, water: sum.needs.water, count: sum.needs.count },
+      plots: sum.plots,
+      needs: { kcal: sum.needs.kcal, water: sum.needs.water, waterDrink: sum.needs.waterDrink, waterCook: sum.needs.waterCook, waterOther: sum.needs.waterOther, count: sum.needs.count },
       totals: sum.totals,
       calendar: crops.calendar(s.frost, year),
       frostDates: { last: mmddToDate(s.frost.last, year), first: mmddToDate(s.frost.first, year) },
@@ -81,7 +82,7 @@ function createApp(opts) {
   // ---------------------------------------------------------------- reads
   app.get('/healthz', (req, res) => res.json({ ok: true, version: pkg.version }));
   app.get('/api/state', (req, res) => res.json(buildState()));
-  app.get('/api/meta', (req, res) => res.json({ kinds: animals.KINDS, water: info.WATER, radio: info.RADIO }));
+  app.get('/api/meta', (req, res) => res.json({ kinds: animals.KINDS, water: info.WATER, radio: info.RADIO, plotTypes: D.PLOT_TYPES }));
 
   // ---------------------------------------------------------------- settings and location
   app.put('/api/settings', (req, res) => {
@@ -178,6 +179,8 @@ function createApp(opts) {
   // ---------------------------------------------------------------- widgets (umbrelOS home screen)
   app.get('/widgets/readiness', (req, res) => res.json(widgets.readinessWidget(summary(), store.data.settings)));
   app.get('/widgets/supplies', (req, res) => res.json(widgets.suppliesWidget(summary())));
+  app.get('/widgets/water', (req, res) => res.json(widgets.waterWidget(summary())));
+  app.get('/widgets/homestead', (req, res) => res.json(widgets.homesteadWidget(summary(), store.data.settings)));
 
   // ---------------------------------------------------------------- static files and errors
   app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true, index: 'index.html' }));
