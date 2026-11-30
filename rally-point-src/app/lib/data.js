@@ -1,0 +1,196 @@
+'use strict';
+// Data shapes, input cleaning and the one-time upgrade from Rally Point 0.4.x.
+// Everything the user can type passes through a clean* function, so bad input
+// can never add keys or break the math.
+
+const crypto = require('crypto');
+const { isDate } = require('./dates');
+const { KINDS, kindById } = require('./animals');
+
+const uid = () => crypto.randomBytes(6).toString('base64url');
+
+const DEFAULTS = {
+  groupName: 'My Group',
+  calPerDay: 2000,      // calories per adult per day
+  waterPerDay: 1,       // gallons per adult per day (drinking and basic cooking)
+  targetDays: 30,
+  location: { label: '', lat: null, lon: null },
+  frost: { last: '04-25', first: '10-15', auto: false },
+};
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+function str(v, max) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 200);
+}
+
+function num(v, def, min, max) {
+  if (v === '' || v == null) return def;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, ''));
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max == null ? 1e9 : max, Math.max(min == null ? 0 : min, n));
+}
+
+const round = (n, p) => { const k = Math.pow(10, p == null ? 2 : p); return Math.round(n * k) / k; };
+
+function mmdd(v, def) {
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(v || '').trim());
+  if (!m) return def;
+  const mo = +m[1]; const d = +m[2];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return def;
+  return String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+
+function cleanSettings(cur, patch) {
+  const c = cur || DEFAULTS;
+  const p = patch || {};
+  const has = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k);
+  const out = clone(DEFAULTS);
+  out.groupName = has(p, 'groupName') ? (str(p.groupName, 40) || DEFAULTS.groupName) : (c.groupName || DEFAULTS.groupName);
+  out.calPerDay = num(has(p, 'calPerDay') ? p.calPerDay : c.calPerDay, DEFAULTS.calPerDay, 800, 6000);
+  out.waterPerDay = num(has(p, 'waterPerDay') ? p.waterPerDay : c.waterPerDay, DEFAULTS.waterPerDay, 0.25, 10);
+  out.targetDays = Math.round(num(has(p, 'targetDays') ? p.targetDays : c.targetDays, DEFAULTS.targetDays, 1, 3650));
+  const loc = has(p, 'location') && p.location ? p.location : (c.location || {});
+  const lat = num(loc.lat, null, -90, 90);
+  const lon = num(loc.lon, null, -180, 180);
+  out.location = { label: lat == null || lon == null ? '' : str(loc.label, 120), lat: lat == null || lon == null ? null : round(lat, 4), lon: lat == null || lon == null ? null : round(lon, 4) };
+  const fr = has(p, 'frost') && p.frost ? p.frost : (c.frost || {});
+  const prev = c.frost || DEFAULTS.frost;
+  out.frost = {
+    last: mmdd(fr.last, prev.last || DEFAULTS.frost.last),
+    first: mmdd(fr.first, prev.first || DEFAULTS.frost.first),
+    auto: has(fr, 'auto') ? fr.auto === true : !!prev.auto,
+  };
+  return out;
+}
+
+function cleanMember(input) {
+  const name = str(input && input.name, 60);
+  if (!name) throw new Error('Name is required');
+  const age = input && input.age !== '' && input.age != null ? Math.round(num(input.age, NaN, 0, 120)) : NaN;
+  if (!Number.isFinite(age)) throw new Error('Age is required (use 0 for a baby)');
+  return { name, age };
+}
+
+function cleanFood(input) {
+  const name = str(input && input.name, 80);
+  if (!name) throw new Error('Name is required');
+  const qty = num(input.qty, NaN, 0, 1e6);
+  if (!Number.isFinite(qty)) throw new Error('How many is required');
+  const servings = num(input.servings, NaN, 0.01, 1e6);
+  if (!Number.isFinite(servings)) throw new Error('Servings per package is required');
+  const calPerServing = num(input.calPerServing, NaN, 0, 1e5);
+  if (!Number.isFinite(calPerServing)) throw new Error('Calories per serving is required');
+  const expires = input.expires && isDate(String(input.expires)) ? String(input.expires) : '';
+  return { name, qty: round(qty, 3), servings: round(servings, 3), calPerServing: round(calPerServing, 4), expires };
+}
+
+function cleanWater(input) {
+  const name = str(input && input.name, 80);
+  if (!name) throw new Error('Name is required');
+  const qty = num(input.qty, NaN, 0, 1e6);
+  if (!Number.isFinite(qty)) throw new Error('How many is required');
+  const gallonsEach = num(input.gallonsEach, NaN, 0.001, 1e6);
+  if (!Number.isFinite(gallonsEach)) throw new Error('Gallons each is required');
+  return { name, qty: round(qty, 3), gallonsEach: round(gallonsEach, 4) };
+}
+
+function cleanAnimal(input) {
+  const kind = kindById(input && input.kind);
+  if (!kind) throw new Error('Pick an animal');
+  const count = Math.round(num(input.count, NaN, 0, 100000));
+  if (!Number.isFinite(count)) throw new Error('How many animals is required');
+  const out = { kind: kind.id, count };
+  const custom = kind.id === 'other';
+  out.product = str(input.product, 40) || kind.product;
+  out.unit = str(input.unit, 20) || kind.unit;
+  out.per = round(num(input.per, kind.per, 0, 1e6), 3);
+  out.kcal = round(num(input.kcal, kind.kcal, 0, 1e6), 2);
+  out.serv = round(num(input.serv, kind.serv, 0, 1e6), 3);
+  out.mode = custom ? (input.mode === 'year' ? 'year' : 'month') : kind.mode;
+  if (custom) {
+    const label = str(input.label, 40);
+    if (!label) throw new Error('Name the animal');
+    out.label = label;
+    if (!str(input.product, 40)) throw new Error('Say what it produces');
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- upgrade from 0.4.x
+const AGE_BY_TYPE = { adult: 30, teen: 15, child: 8, infant: 1, senior: 70 };
+
+function migrate(raw) {
+  const out = { v: 2, settings: clone(DEFAULTS), members: [], food: [], water: [], animals: [] };
+  const old = raw.settings || {};
+  const patch = {};
+  if (old.groupName) patch.groupName = old.groupName;
+  if (old.targetDays) patch.targetDays = old.targetDays;
+  if (old.calories && old.calories.perDay) patch.calPerDay = old.calories.perDay;
+  if (old.water && (old.water.drink != null || old.water.cook != null)) patch.waterPerDay = (+old.water.drink || 0) + (+old.water.cook || 0) || undefined;
+  if (old.home && old.home.lat != null && old.home.lon != null) patch.location = old.home;
+  if (old.frost) patch.frost = { last: old.frost.last, first: old.frost.first, auto: false };
+  out.settings = cleanSettings(null, patch);
+
+  for (const m of raw.members || []) {
+    if (!m || m.ptype === 'pet' || !m.name) continue;
+    let age = m.age != null && m.age !== '' && Number.isFinite(+m.age) ? +m.age : AGE_BY_TYPE[m.ptype];
+    if (age == null) age = 30;
+    try { out.members.push(Object.assign({ id: m.id || uid(), created: m.created, updated: m.updated }, cleanMember({ name: m.name, age }))); } catch (e) { /* skip */ }
+  }
+
+  for (const it of raw.items || []) {
+    if (!it || (it.cat !== 'food' && it.cat !== 'water')) continue;
+    const x = it.x || {};
+    const lots = (it.lots || []).filter((l) => l && +l.qty > 0);
+    if (!lots.length) continue;
+    // one record per lot when the lots have different expiry dates, otherwise a single record
+    const groups = new Map();
+    for (const l of lots) {
+      const exp = l.exp || (it.shelfMonths && l.bought ? addMonthsStr(l.bought, +it.shelfMonths) : '');
+      const key = it.cat === 'food' ? exp : '';
+      groups.set(key, (groups.get(key) || 0) + (+l.qty || 0));
+    }
+    for (const [exp, qty] of groups) {
+      try {
+        if (it.cat === 'food') {
+          const cal = +x.calories || 0;
+          const serv = +x.servings > 0 ? +x.servings : 1;
+          out.food.push(Object.assign({ id: uid(), created: it.created, updated: it.updated },
+            cleanFood({ name: it.name, qty, servings: serv, calPerServing: cal / serv, expires: exp })));
+        } else {
+          out.water.push(Object.assign({ id: uid(), created: it.created, updated: it.updated },
+            cleanWater({ name: it.name, qty, gallonsEach: +x.gallons || 1 })));
+        }
+      } catch (e) { /* skip bad rows */ }
+    }
+  }
+  return out;
+}
+
+function addMonthsStr(s, n) {
+  const { addMonths } = require('./dates');
+  return isDate(s) ? addMonths(s, n) : '';
+}
+
+function normalize(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.v !== 2) return migrate(raw);
+  const out = { v: 2, settings: cleanSettings(raw.settings, null), members: [], food: [], water: [], animals: [] };
+  const keep = (coll, fn) => {
+    for (const r of Array.isArray(raw[coll]) ? raw[coll] : []) {
+      try { out[coll].push(Object.assign({ id: r.id || uid(), created: r.created, updated: r.updated }, fn(r))); } catch (e) { /* skip */ }
+    }
+  };
+  keep('members', cleanMember); keep('food', cleanFood); keep('water', cleanWater); keep('animals', cleanAnimal);
+  return out;
+}
+
+const COLL = {
+  members: { label: 'person', max: 200, clean: cleanMember },
+  food: { label: 'food', max: 2000, clean: cleanFood },
+  water: { label: 'water', max: 500, clean: cleanWater },
+  animals: { label: 'animals', max: 200, clean: cleanAnimal },
+};
+
+module.exports = { uid, DEFAULTS, COLL, cleanSettings, cleanMember, cleanFood, cleanWater, cleanAnimal, normalize, migrate, KINDS };

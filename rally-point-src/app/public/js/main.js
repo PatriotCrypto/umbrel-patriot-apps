@@ -1,22 +1,17 @@
-// App shell: routing, navigation, header controls, command box, easter eggs.
-import { h, $, clear, toast, closeTopModal, anyModal, promptBox, confirmBox, badge } from './ui.js';
-import { RP, api, loadState, refresh, act } from './core.js';
+// App shell: routing, navigation, header, easter eggs.
+import { h, $, clear, toast, closeTopModal, anyModal } from './ui.js';
+import { RP, loadState } from './core.js';
 import * as console_ from './v-console.js';
-import * as inventory from './v-inventory.js';
-import * as planner from './v-planner.js';
+import * as food from './v-food.js';
 import * as water from './v-water.js';
 import * as group from './v-group.js';
-import * as plans from './v-plans.js';
 import * as homestead from './v-homestead.js';
-import * as library from './v-library.js';
-import * as vault from './v-vault.js';
-import * as upkeep from './v-upkeep.js';
+import * as info from './v-info.js';
 import * as settings from './v-settings.js';
 
 const VIEWS = [
-  ['console', 'Console', console_], ['inventory', 'Inventory', inventory], ['planner', 'Planner', planner], ['water', 'Water & Power', water],
-  ['group', 'Group', group], ['plans', 'Plans', plans], ['homestead', 'Homestead', homestead], ['library', 'Library', library],
-  ['vault', 'Vault', vault], ['upkeep', 'Upkeep', upkeep], ['settings', 'Settings', settings],
+  ['console', 'Console', console_], ['food', 'Food', food], ['water', 'Water', water], ['group', 'Group', group],
+  ['homestead', 'Homestead', homestead], ['info', 'Info', info], ['settings', 'Settings', settings],
 ];
 const SKINS = ['bunker', 'nightred', 'homestead', 'blueprint'];
 
@@ -37,28 +32,27 @@ function go(view, sub) {
 
 function drawNav() {
   const nav = $('#side'); clear(nav);
-  const st = RP.st;
-  const counts = { upkeep: st.calc.alerts.filter((a) => a.sev === 'crit').length };
-  VIEWS.forEach(([id, label], i) => {
-    if (id === 'vault' || id === 'settings') { if (id === 'vault') nav.append(h('div', { class: 'sep' })); }
-    if (id === 'vault' && st.stealth) return;
-    nav.append(h('a', { href: '#/' + id, class: id === cur.view ? 'on' : '', onclick: () => document.body.classList.remove('nav-open') }, label, counts[id] ? h('span', { class: 'n' }, String(counts[id])) : null));
+  VIEWS.forEach(([id, label]) => {
+    if (id === 'settings') nav.append(h('div', { class: 'sep' }));
+    nav.append(h('a', { href: '#/' + id, class: id === cur.view ? 'on' : '', onclick: () => document.body.classList.remove('nav-open') }, label));
   });
-  nav.append(h('div', { class: 'foot' }, 'Rally Point ' + st.version));
+  nav.append(h('div', { class: 'foot' }, 'Rally Point ' + RP.st.version));
+}
+
+function chipKind(days, goal) {
+  if (days == null) return '';
+  return days >= goal ? 'good' : days >= goal / 3 ? 'warn' : 'crit';
 }
 
 function drawHeader() {
-  const st = RP.st; const r = st.calc.ready;
-  const chip = $('#ready-chip');
-  chip.textContent = 'READY ' + r.score;
-  chip.className = 'chip ' + (r.score >= 75 ? 'good' : r.score >= 50 ? 'warn' : 'crit');
-  const sb = $('#stealth-btn');
-  sb.textContent = st.stealth ? '\u{1F6E1}\u{FE0F}✓' : '\u{1F6E1}\u{FE0F}';
-  sb.classList.toggle('on', st.stealth);
-  const lb = $('#lock-btn');
-  lb.hidden = st.stealth || !st.vault.exists;
-  lb.textContent = st.vault.unlocked ? '\u{1F513}' : '\u{1F512}';
-  lb.title = st.vault.unlocked ? 'Lock the vault' : 'Open the vault';
+  const st = RP.st; const T = st.totals; const goal = st.settings.targetDays;
+  const set = (id, label, days) => {
+    const c = $(id);
+    c.textContent = `${label} ${days == null ? '-' : Math.round(days) + 'd'}`;
+    c.className = 'chip ' + chipKind(days, goal);
+  };
+  set('#food-chip', 'FOOD', T.foodDays);
+  set('#water-chip', 'WATER', T.waterDays);
   $('#brand-name').textContent = (st.settings.groupName || 'Rally Point').toUpperCase().slice(0, 28);
 }
 
@@ -85,30 +79,14 @@ async function render() {
 
 RP.render = render; RP.go = go;
 
-// ---------------------------------------------------------------- header controls
+// ---------------------------------------------------------------- look
 function cycleSkin() {
   const now = document.documentElement.getAttribute('data-skin') || 'bunker';
   const next = SKINS[(SKINS.indexOf(now) + 1) % SKINS.length];
   document.documentElement.setAttribute('data-skin', next);
   try { localStorage.setItem('rp.skin', next); } catch (e) { /* ignore */ }
   toast('Look: ' + next);
-}
-
-async function toggleStealth() {
-  if (!RP.st.stealth) {
-    if (!(await confirmBox('Turn on stealth mode? Ammo is hidden everywhere and the vault locks and disappears. Turning it off needs your vault PIN.', { okText: 'Stealth on' }))) return;
-    await act(() => api('POST', '/api/stealth', { on: true }), { ok: 'Stealth mode on' });
-    if (cur.view === 'vault') go('console');
-  } else {
-    let code = '';
-    if (RP.st.vault.exists) { code = await promptBox('PIN or recovery code', { type: 'password', title: 'Turn off stealth mode' }); if (code == null) return; }
-    await act(() => api('POST', '/api/stealth', { on: false, code }), { ok: 'Stealth mode off' });
-  }
-}
-
-async function lockBtn() {
-  if (RP.st.vault.unlocked) await act(() => api('POST', '/api/vault/lock'), { ok: 'Vault locked' });
-  else go('vault');
+  if (cur.view === 'settings') render();
 }
 
 // ---------------------------------------------------------------- easter eggs
@@ -138,45 +116,28 @@ function playMorse(box) {
 }
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
-let kpos = 0;
+let kpos = 0; let typed = '';
 document.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
   kpos = e.key === KONAMI[kpos] ? kpos + 1 : (e.key === KONAMI[0] ? 1 : 0);
   if (kpos === KONAMI.length) { kpos = 0; egg(['> SIGNAL LOCKED', '> ALL STATIONS: RALLY POINT IS UP', '> WATER: STORED   FOOD: STORED   MORALE: HIGH', '> STAND BY.']); }
-});
-
-// ---------------------------------------------------------------- command box
-async function command(text) {
-  const q = text.trim();
-  if (!q) return;
-  if (q === '/prep' || q === '/cw') return egg(['> HAM BONE CALLING ALL STATIONS', '> MESSAGE FOLLOWS:'], true);
-  if (q[0] === '/') {
-    const name = q.slice(1).toLowerCase();
-    const v = VIEWS.find((x) => x[0] === name || x[1].toLowerCase() === name);
-    if (v && !(v[0] === 'vault' && RP.st.stealth)) return go(v[0]);
-    if (name === 'skin') return cycleSkin();
-    if (name === 'stealth') return toggleStealth();
-    return toast('Commands: /console /inventory /planner /water /group /plans /homestead /library /upkeep /settings /skin /stealth', 'err');
+  // type "prep" anywhere (outside a text box) for the Morse code message
+  if (e.key.length === 1) {
+    typed = (typed + e.key.toLowerCase()).slice(-4);
+    if (typed === 'prep') { typed = ''; egg(['> HAM BONE CALLING ALL STATIONS', '> MESSAGE FOLLOWS:'], true); }
   }
-  if (/^\d{6,14}$/.test(q)) { go('inventory'); return inventory.scan(q); }
-  inventory.setSearch(q);
-  go('inventory');
-}
+});
 
 // ---------------------------------------------------------------- boot
 async function boot() {
   $('#menu').addEventListener('click', () => document.body.classList.toggle('nav-open'));
   $('#skin-btn').addEventListener('click', cycleSkin);
-  $('#stealth-btn').addEventListener('click', toggleStealth);
-  $('#lock-btn').addEventListener('click', lockBtn);
   $('#brand').addEventListener('click', () => go('console'));
-  $('#ready-chip').addEventListener('click', () => go('console'));
-  $('#cmd-form').addEventListener('submit', (e) => { e.preventDefault(); const i = $('#cmd'); const v = i.value; i.value = ''; i.blur(); command(v); });
+  for (const id of ['#food-chip', '#water-chip']) $(id).addEventListener('click', () => go(id === '#food-chip' ? 'food' : 'water'));
   window.addEventListener('hashchange', () => { document.body.classList.remove('nav-open'); render(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && anyModal()) { closeTopModal(); return; }
-    if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') && !anyModal()) { e.preventDefault(); $('#cmd').focus(); }
+    if (e.key === 'Escape' && anyModal()) closeTopModal();
   });
   try {
     await loadState();
@@ -185,18 +146,6 @@ async function boot() {
     return;
   }
   await render();
-  // the server auto-locks the vault; keep the screen honest
-  setInterval(async () => {
-    if (document.hidden || anyModal()) return;
-    try {
-      const was = RP.st.vault.unlocked;
-      const s = await api('GET', '/api/vault/status');
-      if (was && !s.unlocked) await refresh();
-    } catch (e) { /* offline */ }
-  }, 30000);
-  if (RP.st.fresh && !RP.st.settings.setupDone && !RP.st.items.length) {
-    toast('Welcome to Rally Point. Add members and items, or load sample data to look around.');
-  }
 }
 
 boot();

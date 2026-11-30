@@ -32,7 +32,7 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
   <tr>
     <td align="center" width="25%"><a href="#zerodollar"><img src="patriot-zerodollar/icon.png" width="84" alt="ZeroDollar"><br><b>ZeroDollar</b></a><br><sub>Zero-based budgeting</sub></td>
     <td align="center" width="25%"><a href="#family-vault"><img src="patriot-family-vault/icon.svg" width="84" alt="Family Vault"><br><b>Family Vault</b></a><br><sub>Encrypted family papers</sub></td>
-    <td align="center" width="25%"><a href="#rally-point"><img src="patriot-rally-point/icon.svg" width="84" alt="Rally Point"><br><b>Rally Point</b></a><br><sub>Preparedness planner</sub></td>
+    <td align="center" width="25%"><a href="#rally-point"><img src="patriot-rally-point/icon.svg" width="84" alt="Rally Point"><br><b>Rally Point</b></a><br><sub>Food and water tracker</sub></td>
     <td align="center" width="25%"><a href="#bible-terminal"><img src="patriot-bible-terminal/icon.svg" width="84" alt="Bible Terminal"><br><b>Bible Terminal</b></a><br><sub>KJV study desk</sub></td>
   </tr>
   <tr>
@@ -91,13 +91,12 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
 ### Rally Point
 <img src="patriot-rally-point/icon.svg" width="96" align="right" alt="Rally Point icon">
 
-**Private preparedness and homestead planner.** Track what you have, how long it will last, and who does what.
+**A simple food and water tracker for your group.** Do you have enough stored, and for how many days?
 
-- Inventory with lots and expiration dates; the Console shows days of food, water, fuel and power, your weakest links and a readiness score.
-- Water and power planning (rain catchment, bleach dosing, solar, battery, generator fuel).
-- Group tools: members, skills, tasks, watch roster, go-bags. Checklists, contacts, places and document expirations.
-- Garden and animals with a frost-based sowing calendar.
-- A PIN-protected encrypted vault, and a stealth mode that hides sensitive categories with one tap.
+- Add your group (just a name and age), your food (straight from the Nutrition Facts label) and your water. The Console shows days of food and water and how much more you need to reach your goal.
+- Homestead: save your location to see the best times to start seeds, plant and harvest, and add animals to see what they make each month and how many days of food that covers.
+- Info: plain water treatment methods and common radio frequencies.
+- Four looks, backup and restore. Everything stays on your Umbrel.
 
 *An independent community app, not affiliated with or endorsed by Umbrel.* · [Details](rally-point-src/README.md)
 

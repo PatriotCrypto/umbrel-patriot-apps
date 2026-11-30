@@ -2,20 +2,20 @@ manifestVersion: 1.1
 id: patriot-rally-point
 category: files
 name: Rally Point
-version: "0.4.0"
-tagline: Private preparedness and homestead planner
+version: "0.5.0"
+tagline: Food and water tracker for your group
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-rally-point/icon.svg
 description: >-
-  Rally Point keeps track of what you have, how long it will last, and who does what.
+  Rally Point answers one question: do you have enough food and water stored for your group, and for how many days?
 
 
-  Log food, water, medical supplies, comms, lights, power, fuel, filters, tools and more, with lots and expiration dates. Set the size of your group and your daily food and water needs, and the Console shows days of supply, your weakest links and an overall readiness score.
+  Add the people in your group (just a name and age), then add your food and your water. The Console shows days of food, days of water, and exactly how much more you need to reach your goal. Food is entered straight from the Nutrition Facts label, and anything past its best-by date is flagged.
 
 
-  Plan water and power (rain catchment, bleach dosing, solar, battery, generator fuel), manage your group (members, positions, skills, tasks, watch roster, go-bags), keep checklists, contacts, places and document expirations, and run a garden and animals with a frost-based sowing calendar.
+  Save your location and the Homestead tab shows the best times to start seeds, plant and harvest. Add chickens, goats, cows, pigs and more to see what they make each month and how many days of food that covers.
 
 
-  A PIN-protected encrypted vault holds firearm records, medical details and secure notes. Stealth mode hides ammo and locks the vault with one tap. Everything stays on your Umbrel. No accounts, no telemetry.
+  The Info tab has plain water treatment methods (boiling, bleach dosing, filters) and common radio frequencies. Everything stays on your Umbrel. No accounts, no telemetry.
 
 
   Rally Point is an independent community app and is not affiliated with or endorsed by Umbrel.
@@ -32,7 +32,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  First release. Inventory with lots and expiry, supply math for food, water, power and fuel, group management, plans, homestead tools, encrypted vault, stealth mode, console widgets and optional daily digest.
+  Rally Point is now a simple food and water tracker. Food is a five-field form based on the Nutrition Facts label, water is a list of containers, and the group is just names and ages. Homestead shows when to plant and harvest for your saved location, and turns your animals into monthly servings and calories for your group. A new Info tab covers water treatment and radio frequencies. Power, fuel, plans, vault, library, planner and upkeep were removed. Your food, water and group carry over automatically, and a full copy of your old data is kept in the app's backups folder.
 widgets:
   - id: readiness
     type: text-with-progress
@@ -42,9 +42,9 @@ widgets:
       type: text-with-progress
       link: ""
       title: My Group
-      text: "72"
-      progressLabel: Good
-      progress: 0.72
+      text: "34"
+      progressLabel: days of food and water (goal 30)
+      progress: 1
   - id: supplies
     type: four-stats
     refresh: 5m
@@ -59,25 +59,9 @@ widgets:
         - title: Water
           text: "12"
           subtext: days
+        - title: People
+          text: "4"
+          subtext: people
         - title: Expiring
           text: "3"
-          subtext: items
-        - title: Low stock
-          text: "2"
-          subtext: items
-  - id: attention
-    type: list-emoji
-    refresh: 5m
-    endpoint: /widgets/attention
-    example:
-      type: list-emoji
-      link: ""
-      count: 2
-      items:
-        - emoji: "🔴"
-          text: Water filter expired
-          subtext: 5 days ago
-        - emoji: "🟠"
-          text: Batteries low
-          subtext: 4 left
-      noItemsText: All clear
+          subtext: foods

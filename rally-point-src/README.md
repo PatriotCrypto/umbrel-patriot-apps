@@ -1,27 +1,33 @@
 # Rally Point
 
-Private preparedness and homestead planner for Umbrel. Independent community app, not affiliated with Umbrel.
+A simple food and water tracker for your group, for Umbrel. Independent community app, not affiliated with Umbrel.
+
+It answers one question: **do you have enough food and water stored, and for how many days?**
 
 **What it does**
-- Inventory with lots, expiration dates, low-stock levels, barcode scan (USB scanner anywhere, camera on https)
-- Console with days of food, water, fuel and power, weakest links and a readiness score; three home-screen widgets
-- Planner: what-if scenarios and an auto shopping list
-- Water and power: sources, rain catchment and bleach calculators, solar/battery budget, generators, fuel age
-- Group: members, positions, skills, tasks, watch roster, go-bags
-- Plans: checklists, contacts, places, document expirations, PACE comms plan
-- Homestead: garden, frost-based sowing calendar, seeds, animals, harvest and preserving log
-- Encrypted vault (firearms, medical, secure notes) and one-tap stealth mode
-- Four looks, offline library of guides, backup and restore
+- **Group:** just a name and an age. Calories and water needs are worked out from the age.
+- **Food:** name, how many, servings per package, calories per serving (all on the Nutrition Facts label) and an optional best-by date. Expired food is flagged and left out of the totals.
+- **Water:** containers you have filled, and how many gallons each holds.
+- **Console:** days of food, days of water, and how much more you need to reach your goal. Two home-screen widgets.
+- **Homestead:** save your location (ZIP or city) to see when to start seeds, plant and harvest. Add animals (hens, goats, cows, pigs, bees and more) to see what they make each month and how many days of food that covers.
+- **Info:** water treatment methods with a bleach dose calculator, and common radio frequencies. Works offline.
+- Four looks, backup and restore.
 
 ## Install
 Umbrel Settings → App Store → ⋯ → Community App Stores → add `https://github.com/PatriotCrypto/umbrel-patriot-apps`.
 
-## Security notes
-- All data stays on your Umbrel in `${APP_DATA_DIR}/data`. No telemetry. The only optional network features are the ntfy digest and Open Food Facts lookup, both off by default.
-- Vault: AES-256-GCM with a random key wrapped by scrypt-derived keys from your PIN and a one-time recovery code. Lose both and the vault cannot be recovered. The vault is locked on a timer and by stealth mode.
-- Everything outside the vault (including inventory quantities) is stored unencrypted on disk. Rely on your node's disk encryption and Umbrel login.
-- Stealth mode hides the ammo category from every screen, widget and digest.
-- Umbrel's app login protects the UI. Do not expose the app port directly.
+## Privacy
+- All data stays on your Umbrel in `${APP_DATA_DIR}/data`. No accounts, no telemetry.
+- The only network feature is optional and starts only when you press **Find** on the Homestead tab: the place you typed, and later its coordinates, are sent to the free [Open-Meteo](https://open-meteo.com) weather service to find your average frost dates. You can skip it and type frost dates by hand.
+- Data is stored unencrypted on disk. Rely on your node's disk encryption and Umbrel login. Do not expose the app port directly.
+
+## Upgrading from 0.4.x
+Version 0.5.0 is a simplification. On first start your food, water and group members are carried over, and a complete copy of the old data file is saved as `backups/before-0.5-upgrade.json`. Power, fuel, plans, vault, library, planner and upkeep were removed. If you set up the old encrypted vault, its file (`vault.enc`) is left untouched on disk, but nothing in the app reads it any more.
+
+## Notes on the numbers
+- Adult needs default to 2,000 calories and 1 gallon of water a day (both editable). Younger children and seniors are scaled down by age.
+- Animal yields are typical homestead averages. Every number can be changed when you add the animals. Meat animals are counted per year and spread over twelve months.
+- Frost dates come from ten years of weather history and the date lows reach about 36°F, which is when frost can form on plants. The planting calendar is a starting point for a temperate garden.
 
 ## Development
 ```

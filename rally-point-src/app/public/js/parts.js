@@ -1,6 +1,5 @@
-// Reusable view pieces.
-import { h, svg, badge, bar, n0, n1 } from './ui.js';
-import { RP, go } from './core.js';
+// Reusable view pieces: headings, tiles, panels, and a small form dialog.
+import { h, modal, btn, n0, n1 } from './ui.js';
 
 export function viewHead(title, ...right) {
   return h('div', { class: 'view-head' }, h('h2', null, title), h('div', { class: 'spacer' }), ...right);
@@ -12,70 +11,86 @@ export function tabBar(tabs, cur, pick) {
 }
 
 export function tile(o) {
-  const el = h(o.onclick ? 'button' : 'div', { class: 'tile ' + (o.kind || '') + (o.onclick ? '' : ' static'), onclick: o.onclick, type: o.onclick ? 'button' : null },
+  return h(o.onclick ? 'button' : 'div', { class: 'tile ' + (o.kind || '') + (o.onclick ? '' : ' static'), onclick: o.onclick, type: o.onclick ? 'button' : null },
     h('div', { class: 't-title' }, o.title),
     h('div', { class: 't-big' }, o.big, o.unit ? h('small', null, o.unit) : null),
     o.sub ? h('div', { class: 't-sub' }, o.sub) : null);
-  return el;
 }
 
 export function panel(title, body, ...headExtra) {
   return h('div', { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h3', null, title), h('div', { class: 'spacer' }), ...headExtra),
+    title ? h('div', { class: 'panel-head' }, h('h3', null, title), h('div', { class: 'spacer' }), ...headExtra) : null,
     body);
 }
 
-export function kv(pairs) {
-  const dl = h('dl', { class: 'kv' });
-  for (const [k, v] of pairs) dl.append(h('dt', null, k), h('dd', null, v));
-  return dl;
+// bar colour for "days I have" against the goal
+export function daysKind(days, target) {
+  if (days == null) return 'crit';
+  return days < target / 3 ? 'crit' : days < target ? 'warn' : 'good';
 }
 
-export function gauge(score, grade) {
-  const r = 62; const c = 2 * Math.PI * r;
-  const frac = Math.max(0, Math.min(1, score / 100));
-  const col = score >= 75 ? 'var(--good)' : score >= 50 ? 'var(--warn)' : 'var(--crit)';
-  return svg('svg', { viewBox: '0 0 150 150', role: 'img', 'aria-label': `Readiness ${score} of 100, ${grade}` },
-    svg('circle', { cx: 75, cy: 75, r, fill: 'none', stroke: 'var(--line2)', 'stroke-width': 10 }),
-    svg('circle', { cx: 75, cy: 75, r, fill: 'none', stroke: col, 'stroke-width': 10, 'stroke-linecap': 'round',
-      'stroke-dasharray': `${(c * frac).toFixed(1)} ${c.toFixed(1)}`, transform: 'rotate(-90 75 75)' }),
-    svg('text', { x: 75, y: 82, 'text-anchor': 'middle', class: 'g-num' }, String(score)),
-    svg('text', { x: 75, y: 104, 'text-anchor': 'middle', class: 'g-lbl' }, grade));
+// What an expiry date means, as a badge kind and short text
+export function expText(f) {
+  if (f.expStatus === 'none') return { text: '', kind: '' };
+  if (f.expStatus === 'expired') return { text: `expired ${-f.expDays}d ago`, kind: 'crit' };
+  if (f.expDays < 60) return { text: `${f.expDays}d left`, kind: 'warn' };
+  if (f.expDays < 730) return { text: `${Math.round(f.expDays / 30)} mo left`, kind: f.expStatus === 'soon' ? 'warn' : '' };
+  return { text: `${Math.round(f.expDays / 365)} yr left`, kind: '' };
 }
 
-export function alertList(list, limit, empty) {
-  const ul = h('ul', { class: 'alerts' });
-  const shown = limit ? list.slice(0, limit) : list;
-  if (!shown.length) return h('div', { class: 'empty' }, empty || 'Nothing needs attention.');
-  for (const a of shown) {
-    ul.append(h('li', { class: a.sev, onclick: () => go(a.view || 'console') },
-      h('span', { class: 'dot' }), h('span', null, a.title), a.detail ? h('span', { class: 'det' }, a.detail) : null));
+// A simple dialog with labelled fields.
+// fields: [{ key, label, type: text|number|date|select, options, hint, req, step, min, placeholder, value, wide }]
+// o: { title, fields, onSave(values) -> true to close, onDelete, preview(values) -> text, note, extra }
+export function formModal(o) {
+  const inputs = {};
+  const body = h('div');
+  if (o.note) body.append(h('p', { class: 'hint', style: { marginTop: 0 } }, o.note));
+  const form = h('div', { class: 'form' });
+  const advForm = h('div', { class: 'form' });
+  const details = h('details', { class: 'adv' }, h('summary', null, o.advTitle || 'Adjust the numbers'), advForm);
+  const pv = o.preview ? h('div', { class: 'preview' }) : null;
+
+  const read = () => {
+    const v = {};
+    for (const f of o.fields) v[f.key] = inputs[f.key].value;
+    return v;
+  };
+  const update = () => { if (pv) pv.textContent = o.preview(read()); };
+
+  for (const f of o.fields) {
+    let el;
+    if (f.type === 'select') {
+      el = h('select', { onchange: () => { if (o.onField) o.onField(f.key, el.value, inputs); update(); } },
+        f.options.map(([val, label]) => h('option', { value: val, selected: String(val) === String(f.value) }, label)));
+    } else {
+      el = h('input', {
+        type: f.type || 'text', value: f.value == null ? '' : f.value, placeholder: f.placeholder || '',
+        step: f.type === 'number' ? (f.step || 'any') : null, min: f.min != null ? f.min : null, inputmode: f.type === 'number' ? 'decimal' : null,
+        autocomplete: 'off', oninput: update,
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } },
+      });
+    }
+    inputs[f.key] = el;
+    (f.adv ? advForm : form).append(h('div', { class: 'field' + (f.wide ? ' f-long' : '') + (f.hidden ? ' hide' : ''), 'data-key': f.key },
+      h('label', { class: 'lbl' }, f.label, f.req ? h('span', { class: 'req' }, ' *') : null), el,
+      f.hint ? h('div', { class: 'hint' }, f.hint) : null));
   }
-  return ul;
-}
+  body.append(form);
+  if (o.fields.some((f) => f.adv)) body.append(details);
+  if (o.extra) body.append(o.extra);
+  if (pv) body.append(pv);
 
-// "12.4 days" with the right unit text; null means sustainable/unknown
-export function daysText(d, sustainable) {
-  if (sustainable) return 'sustainable';
-  if (d == null) return '0';
-  return n1(d);
+  let m;
+  async function save() {
+    const r = await o.onSave(read());
+    if (r) m.close();
+  }
+  const buttons = [];
+  if (o.onDelete) buttons.push(btn('Delete', async () => { if (await o.onDelete()) m.close(); }, 'danger left'));
+  buttons.push(btn('Cancel', () => m.close(), 'ghost'), btn(o.saveText || 'Save', save, 'primary'));
+  m = modal({ title: o.title, body, buttons });
+  update();
+  return { modal: m, inputs, update, root: body, details };
 }
-
-export function supplyRow(label, days, target, sustainable, extra) {
-  const kind = sustainable ? 'good' : (days == null ? 'crit' : days < target / 3 ? 'crit' : days < target ? 'warn' : 'good');
-  const frac = sustainable ? 1 : (days || 0) / Math.max(1, target);
-  return h('tr', null,
-    h('td', null, label),
-    h('td', { class: 'num' }, sustainable ? 'OK' : n1(days || 0)),
-    h('td', { style: { minWidth: '120px' } }, bar(frac, kind)),
-    h('td', { class: 'dim' }, extra || ''));
-}
-
-export function memberName(id) {
-  const m = RP.st.members.find((x) => x.id === id);
-  return m ? m.name : '';
-}
-
-export function ptypeBadge(t) { return badge(t, t === 'pet' ? 'info' : ''); }
 
 export { n0, n1 };

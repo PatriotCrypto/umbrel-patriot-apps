@@ -1,76 +1,197 @@
-// Homestead: garden, sowing calendar, seeds, animals, harvest and preserving.
-import { h, btn, badge, bar, n0, n1, fmtDate, daysFrom, relDays } from './ui.js';
+// Homestead: where you are decides when to plant and harvest; animals turn into monthly food.
+import { h, badge, btn, n0, n1, toast, clear } from './ui.js';
 import { RP, api, act, go } from './core.js';
-import { viewHead, tabBar, panel, tile } from './parts.js';
-import { editRecord, listPanel } from './form.js';
+import { viewHead, tabBar, panel, formModal } from './parts.js';
 
-function gardenTab(root) {
-  const st = RP.st; const g = st.calc.garden; const t = st.today;
-  root.append(h('div', { class: 'tiles' },
-    tile({ title: `Harvested ${st.calc.year}`, big: n0(g.lb), unit: 'lb', sub: n0(g.kcal) + ' kcal' }),
-    tile({ title: 'Plantings', big: String(st.plantings.length), sub: `${st.beds.length} beds, ${n0(st.beds.reduce((a, b) => a + (+b.sqft || 0), 0))} sq ft` }),
-    tile({ title: 'Last / first frost', big: (st.calc.frost.last || '').slice(5) || '-', sub: 'first frost ' + ((st.calc.frost.first || '').slice(5) || '-') + ' (set in Settings)' })));
-  root.append(listPanel({ coll: 'beds', title: 'Beds', cols: [{ h: 'Bed', f: (r) => r.name }, { h: 'Sq ft', f: (r) => n0(r.sqft), cls: 'num' }, { h: 'Sun', f: (r) => r.sun, cls: 'dim' }, { h: 'Soil', f: (r) => r.soil || '', cls: 'dim' }], empty: 'Add your garden beds, plots or containers.' }));
-  root.append(listPanel({ coll: 'plantings', title: 'Plantings', wide: true,
-    cols: [{ h: 'Crop', f: (r) => r.crop + (r.variety ? ' (' + r.variety + ')' : '') },
-      { h: 'Bed', f: (r) => { const b = st.beds.find((x) => x.id === r.bed); return b ? b.name : ''; }, cls: 'dim' },
-      { h: 'Status', f: (r) => badge(r.status, r.status === 'failed' ? 'crit' : r.status === 'harvested' ? 'good' : '') },
-      { h: 'Sown', f: (r) => (r.sowDate ? fmtDate(r.sowDate) : '') },
-      { h: 'Harvest', f: (r) => (r.harvestDate ? fmtDate(r.harvestDate) : '') },
-      { h: 'Yield', f: (r) => (r.yieldLb ? n1(r.yieldLb) + ' lb' : ''), cls: 'num' }],
-    sort: (a, b) => (b.sowDate || '').localeCompare(a.sowDate || ''), empty: 'No plantings yet. The Calendar tab shows what to sow and when.' }));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// ------------------------------------------------------------------ garden
+function mdText(mmdd) {
+  const m = /^(\d\d)-(\d\d)$/.exec(mmdd || '');
+  return m ? `${MONTHS[+m[1] - 1]} ${+m[2]}` : '';
 }
 
-function calendarTab(root) {
-  const st = RP.st; const t = st.today;
-  const rows = st.calc.sowPlan.filter((p) => p.outdoor).slice().sort((a, b) => (a.indoor || a.outdoor).localeCompare(b.indoor || b.outdoor));
-  root.append(panel('Sowing calendar', h('div', null,
-    h('p', { class: 'hint pad' }, `Based on last frost ${st.calc.frost.last} and first frost ${st.calc.frost.first}. These are rough guides; adjust for your microclimate and local extension advice.`),
-    h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl keep' },
-      h('thead', null, h('tr', null, ['Crop', 'Start indoors', 'Sow / plant out', 'Harvest from', 'Days'].map((x) => h('th', null, x)))),
-      h('tbody', null, rows.map((p) => {
-        const d = daysFrom(t, p.indoor || p.outdoor);
-        const cell = (v) => (v ? h('span', { class: daysFrom(t, v) < 0 ? 'dim' : '' }, fmtDate(v)) : '');
-        return h('tr', { class: d >= 0 && d <= 14 ? 'hot' : '' }, h('td', null, h('strong', null, p.crop), ' ', badge(p.kind)), h('td', null, cell(p.indoor)), h('td', null, cell(p.outdoor)), h('td', null, cell(p.harvest)), h('td', { class: 'num dim' }, p.dtm));
-      })))))));
+function editFrost() {
+  const f = RP.st.settings.frost;
+  const mo = (v) => parseInt(v.slice(0, 2), 10); const da = (v) => parseInt(v.slice(3, 5), 10);
+  const opts = MONTHS_FULL.map((m, i) => [String(i + 1), m]);
+  formModal({
+    title: 'Frost dates',
+    note: 'Your average last frost in spring and first frost in fall. Your county extension office or an online frost date chart can tell you.',
+    fields: [
+      { key: 'lm', label: 'Last spring frost: month', type: 'select', options: opts, value: String(mo(f.last)) },
+      { key: 'ld', label: 'Day', type: 'number', step: '1', min: 1, value: da(f.last) },
+      { key: 'fm', label: 'First fall frost: month', type: 'select', options: opts, value: String(mo(f.first)) },
+      { key: 'fd', label: 'Day', type: 'number', step: '1', min: 1, value: da(f.first) },
+    ],
+    onSave: (v) => {
+      const pad = (n) => String(Math.min(31, Math.max(1, Math.round(+n) || 1))).padStart(2, '0');
+      return act(() => api('PUT', '/api/settings', { frost: { last: `${String(v.lm).padStart(2, '0')}-${pad(v.ld)}`, first: `${String(v.fm).padStart(2, '0')}-${pad(v.fd)}`, auto: false } }), 'Saved');
+    },
+  });
 }
 
-function seedsTab(root) {
-  const y = +RP.st.today.slice(0, 4);
-  root.append(listPanel({ coll: 'seeds', title: 'Seed bank', wide: true,
-    cols: [{ h: 'Crop', f: (r) => r.crop + (r.variety ? ' (' + r.variety + ')' : '') }, { h: 'Type', f: (r) => badge(r.kind), cls: '' },
-      { h: 'Qty', f: (r) => (r.qty != null ? n0(r.qty) + ' ' + r.unit : ''), cls: 'num' },
-      { h: 'Viable until', f: (r) => { if (!r.packedYear || !r.viableYears) return ''; const u = r.packedYear + r.viableYears; return h('span', { class: u < y ? 'crit-t' : u === y ? 'warn-t' : '' }, String(u)); } },
-      { h: 'Germ %', f: (r) => (r.germRate != null ? r.germRate + '%' : ''), cls: 'num' }],
-    empty: 'Track seed stock, type (heirloom seed saves true) and viability.' }));
+function locationPanel() {
+  const st = RP.st; const loc = st.settings.location;
+  const box = h('div', { class: 'panel-body' });
+  const results = h('div', { class: 'results' });
+  const input = h('input', { type: 'text', placeholder: 'ZIP code or city', autocomplete: 'off', 'aria-label': 'ZIP code or city', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } } });
+  const findBtn = btn('Find', () => find(), 'primary');
+
+  async function find() {
+    clear(results);
+    const q = input.value.trim();
+    if (q.length < 2) { toast('Type a ZIP code or city', 'err'); return; }
+    findBtn.disabled = true; results.append(h('div', { class: 'dim' }, 'Looking...'));
+    try {
+      const r = await api('POST', '/api/location/search', { query: q });
+      clear(results);
+      if (!r.results.length) results.append(h('div', { class: 'dim' }, 'No match. Try a nearby city name.'));
+      for (const p of r.results) results.append(h('button', { class: 'chipbtn pick', onclick: () => choose(p) }, p.label));
+    } catch (e) { clear(results); results.append(h('div', { class: 'crit-t' }, e.message)); }
+    findBtn.disabled = false;
+  }
+
+  async function choose(p) {
+    clear(results); results.append(h('div', { class: 'dim' }, 'Working out your frost dates from weather history...'));
+    try {
+      const r = await api('POST', '/api/location/save', p);
+      if (r.warning) toast(r.warning, 'err');
+      else toast(r.frost && r.frost.frostFree ? 'Saved. This place rarely freezes, so you can grow most of the year.' : 'Saved');
+      await (await import('./core.js')).refresh();
+    } catch (e) { clear(results); results.append(h('div', { class: 'crit-t' }, e.message)); }
+  }
+
+  if (loc.lat == null) {
+    box.append(h('p', null, 'Save where you live and Rally Point will work out the best times to plant and harvest.'),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, input), findBtn), results,
+      h('p', { class: 'hint' }, 'Pressing Find sends the place you typed to the free Open-Meteo weather service. Nothing else leaves your Umbrel. ',
+        h('a', { href: '#', onclick: (e) => { e.preventDefault(); editFrost(); } }, 'Or type your frost dates by hand.')));
+  } else {
+    box.append(
+      h('div', { class: 'row' }, h('strong', null, loc.label || `${loc.lat}, ${loc.lon}`), h('div', { class: 'spacer' }),
+        btn('Change place', async () => { await api('DELETE', '/api/location'); await (await import('./core.js')).refresh(); }, 'small ghost'),
+        btn('Edit frost dates', editFrost, 'small ghost')),
+      h('p', { class: 'dim', style: { margin: '.4rem 0 0' } }, `Average last frost ${mdText(st.settings.frost.last)}, first frost ${mdText(st.settings.frost.first)}`,
+        st.settings.frost.auto ? ' (worked out from 10 years of local weather, when lows reach about 36°F).' : ' (entered by hand).'));
+  }
+  return panel('Your location', box);
 }
 
-function animalsTab(root) {
-  const st = RP.st; const a = st.calc.supply.animals; const t = st.today;
-  root.append(h('div', { class: 'tiles' }, tile({ title: 'Feed on hand', big: a.days != null ? n1(a.days) : '-', unit: a.days != null ? 'days' : '', sub: n0(a.lbs) + ' lb in Pets & animals inventory' }),
-    tile({ title: 'Animals', big: n0(st.livestock.reduce((x, l) => x + (+l.count || 0), 0)), sub: st.livestock.length + ' groups' })));
-  root.append(listPanel({ coll: 'livestock', title: 'Livestock', wide: true,
-    cols: [{ h: 'Group', f: (r) => r.name }, { h: 'Species', f: (r) => r.species || '', cls: 'dim' }, { h: 'Count', f: (r) => n0(r.count), cls: 'num' },
-      { h: 'Feed/day', f: (r) => (r.feedLbPerDay ? n1(r.feedLbPerDay) + ' lb' : ''), cls: 'num' }, { h: 'Water/day', f: (r) => (r.waterGalPerDay ? n1(r.waterGalPerDay) + ' gal' : ''), cls: 'num' },
-      { h: 'Next health', f: (r) => { if (!r.nextHealth) return ''; const d = daysFrom(t, r.nextHealth); return h('span', { class: d < 0 ? 'crit-t' : d < 14 ? 'warn-t' : '' }, fmtDate(r.nextHealth) + ' (' + relDays(d) + ')'); } }],
-    empty: 'Add chickens, goats, bees or other animals to include their feed and water in your supply math.' }));
-}
-
-function harvestTab(root) {
+function garden(root) {
   const st = RP.st;
-  if (st.calc.harvest.length) root.append(panel(`Harvest totals ${st.calc.year}`, h('div', { class: 'panel-body chips' }, st.calc.harvest.map((x) => badge(`${x.what}: ${n1(x.qty)} ${x.unit || ''}`)))));
-  root.append(listPanel({ coll: 'hlog', title: 'Harvest log', rows: st.hlog, wide: true,
-    cols: [{ h: 'Date', f: (r) => fmtDate(r.date) }, { h: 'What', f: (r) => r.what }, { h: 'Qty', f: (r) => n1(r.qty) + ' ' + (r.unit || ''), cls: 'num' }, { h: 'Source', f: (r) => r.source, cls: 'dim' }],
-    defaults: { date: st.today }, empty: 'Log what you harvest, hunt, catch or forage.' }));
-  root.append(listPanel({ coll: 'canning', title: 'Preserving log', wide: true,
-    cols: [{ h: 'Date', f: (r) => fmtDate(r.date) }, { h: 'Product', f: (r) => r.product }, { h: 'Method', f: (r) => r.method, cls: 'dim' }, { h: 'Qty', f: (r) => n0(r.qty), cls: 'num' },
-      { h: 'Pantry', f: (r) => (r.addedToPantry ? badge('in inventory', 'good') : r.qty > 0 ? btn('Add to pantry', () => act(() => api('POST', `/api/canning/${r.id}/pantry`), { ok: 'Added to inventory' }), 'small') : '') }],
-    defaults: { date: st.today }, empty: 'Log each canning or drying batch, then add it to the pantry in one click.' }));
+  root.append(locationPanel());
+  const now = new Date(); const cm = now.getMonth() + 1;
+  const cal = st.calendar;
+
+  const nowList = (label, key) => {
+    const list = cal.filter((c) => c[key].includes(cm)).map((c) => c.crop);
+    return h('div', { class: 'now-col' }, h('h4', null, label), list.length ? h('div', { class: 'chips' }, list.map((n) => badge(n))) : h('div', { class: 'dim' }, 'Nothing this month'));
+  };
+  root.append(panel(`In ${MONTHS_FULL[cm - 1]}`, h('div', { class: 'panel-body now' },
+    nowList('Start seeds indoors', 'indoor'), nowList('Plant outdoors', 'plant'), nowList('Harvest (if planted on time)', 'harvest'))));
+
+  const head = h('tr', null, h('th', null, 'Crop'), MONTHS.map((m, i) => h('th', { class: 'mo' + (i + 1 === cm ? ' cur' : '') }, m[0], h('span', { class: 'mo-full' }, m.slice(1)))));
+  const cell = (c, m) => h('td', { class: 'mo' + (m === cm ? ' cur' : '') },
+    c.indoor.includes(m) ? h('i', { class: 'cal i', title: 'Start indoors' }, 'I') : null,
+    c.plant.includes(m) ? h('i', { class: 'cal p', title: 'Plant outdoors' }, 'P') : null,
+    c.harvest.includes(m) ? h('i', { class: 'cal hv', title: 'Harvest' }, 'H') : null);
+  const tbl = h('table', { class: 'tbl keep calgrid' }, h('thead', null, head),
+    h('tbody', null, cal.map((c) => h('tr', null, h('td', null, c.crop), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => cell(c, m))))));
+  root.append(panel('Planting calendar', h('div', null,
+    h('div', { class: 'legend' }, h('i', { class: 'cal i' }, 'I'), ' start seeds indoors   ', h('i', { class: 'cal p' }, 'P'), ' plant outdoors   ', h('i', { class: 'cal hv' }, 'H'), ' harvest'),
+    h('div', { class: 'tbl-wrap' }, tbl),
+    st.settings.location.lat == null && !st.settings.frost.auto ? h('p', { class: 'notice pad' }, 'This calendar is using default frost dates until you save your location above.') : null,
+    h('p', { class: 'hint pad' }, 'Timing is worked out from your frost dates. It is a good starting point for a temperate garden; check your seed packets and local advice.'))));
+}
+
+// ------------------------------------------------------------------ animals
+function editAnimal(a) {
+  const kinds = RP.meta.kinds;
+  const vals = a || { kind: 'hens', count: '' };
+  const kindOf = (id) => kinds.find((k) => k.id === id);
+  const startKind = kindOf(vals.kind) || kinds[0];
+  const src = a || startKind;
+  let fm;
+  const show = (key, on) => { const el = fm.root.querySelector(`[data-key="${key}"]`); if (el) el.classList.toggle('hide', !on); };
+  const setUnits = (k, isOther) => {
+    const hint = fm.root.querySelector('[data-key="count"] .hint'); if (hint) hint.textContent = k.countHint;
+    const per = fm.root.querySelector('[data-key="per"] .lbl'); if (per) per.firstChild.textContent = isOther ? 'Amount per animal' : (k.mode === 'year' ? `${k.unit || 'Amount'} from each animal (once)` : `${k.unit || 'Amount'} from each animal, each month`);
+    show('label', isOther); show('mode', isOther);
+  };
+  fm = formModal({
+    title: a ? 'Edit animals' : 'Add animals',
+    note: 'Pick the animal and how many. The numbers are typical homestead averages, so adjust them below if yours differ.',
+    fields: [
+      { key: 'kind', label: 'Animal', type: 'select', options: kinds.map((k) => [k.id, k.label]), value: vals.kind, wide: true },
+      { key: 'label', label: 'Name of the animal', value: vals.label || '', hidden: vals.kind !== 'other', placeholder: 'Quail, alpacas, bison...' },
+      { key: 'count', label: 'How many', type: 'number', step: '1', min: 0, value: vals.count, req: true, hint: startKind.countHint },
+      { key: 'product', label: 'What it makes', value: src.product || '', adv: true },
+      { key: 'unit', label: 'Measured in', value: src.unit || '', adv: true, placeholder: 'eggs, gal, lb' },
+      { key: 'mode', label: 'Counted', type: 'select', options: [['month', 'Each month'], ['year', 'Once, per animal processed'] ], value: src.mode || 'month', adv: true, hidden: vals.kind !== 'other' },
+      { key: 'per', label: 'Amount from each animal', type: 'number', min: 0, value: src.per, adv: true },
+      { key: 'kcal', label: 'Calories per unit', type: 'number', min: 0, value: src.kcal, adv: true },
+      { key: 'serv', label: 'Servings per unit', type: 'number', min: 0, value: src.serv, adv: true, hint: 'Egg serving = 2 eggs, meat = 4 oz, milk = 1 cup.' },
+    ],
+    onField: (key, val, inputs) => {
+      if (key !== 'kind') return;
+      const k = kindOf(val); if (!k) return;
+      inputs.product.value = k.product; inputs.unit.value = k.unit; inputs.per.value = k.per; inputs.kcal.value = k.kcal; inputs.serv.value = k.serv; inputs.mode.value = k.mode;
+      setUnits(k, val === 'other');
+      if (val === 'other') fm.details.open = true;
+    },
+    preview: (v) => {
+      const per = +v.per || 0; const cnt = +v.count || 0; const mode = v.kind === 'other' ? v.mode : (kindOf(v.kind) || {}).mode;
+      const units = mode === 'year' ? (cnt * per) / 12 : cnt * per;
+      const kcal = units * (+v.kcal || 0);
+      const need = RP.st.needs.kcal;
+      return units > 0 ? `About ${n0(units)} ${v.unit || 'units'} of ${(v.product || 'food').toLowerCase()} a month, ${n0(kcal)} calories${need > 0 ? ` (${n1(kcal / need)} days of food for your group)` : ''}.` : '';
+    },
+    onSave: (v) => act(() => (a ? api('PUT', '/api/c/animals/' + a.id, v) : api('POST', '/api/c/animals', v)), a ? 'Saved' : 'Added'),
+    onDelete: a ? async () => act(() => api('DELETE', '/api/c/animals/' + a.id), 'Deleted') : null,
+  });
+  setUnits(startKind, vals.kind === 'other');
+  if (vals.kind === 'other') fm.details.open = true;
+}
+
+// "144 eggs", "20 lb of pork", "40 gal of milk"
+function makes(o) {
+  const prod = (o.product || '').toLowerCase(); const unit = (o.unit || '').toLowerCase();
+  if (!unit) return `${n0(o.units)} ${prod}`.trim();
+  return prod.includes(unit) ? `${n0(o.units)} ${prod}` : `${n0(o.units)} ${unit} of ${prod}`;
+}
+
+function animals(root) {
+  const st = RP.st; const T = st.totals;
+  root.append(h('div', { class: 'toolbar' }, h('span', { class: 'dim' }, 'What your animals make each month, and how much of your group\'s food that covers.'), h('div', { class: 'spacer' }), btn('+ Add animals', () => editAnimal(null), 'primary')));
+  if (!st.animals.length) {
+    root.append(panel(null, h('div', { class: 'empty' }, 'No animals yet. Press ', h('strong', null, '+ Add animals'), ' and pick chickens, goats, cows or others.')));
+    return;
+  }
+  const need = st.needs.kcal;
+  const tbl = h('table', { class: 'tbl' },
+    h('thead', null, h('tr', null, ['Animals', 'How many', 'Makes each month', 'Servings', 'Calories', 'Days of food'].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
+    h('tbody', null, st.animals.map((a) => h('tr', { class: 'click', onclick: () => editAnimal(a) },
+      h('td', null, a.out.label), h('td', { class: 'num', 'data-label': 'How many' }, n0(a.count)),
+      h('td', { class: 'num', 'data-label': 'Makes' }, makes(a.out)),
+      h('td', { class: 'num', 'data-label': 'Servings' }, n0(a.out.servings)),
+      h('td', { class: 'num', 'data-label': 'Calories' }, n0(a.out.kcal)),
+      h('td', { class: 'num', 'data-label': 'Days' }, a.out.days == null ? '-' : n1(a.out.days))))),
+    h('tfoot', null, h('tr', null, h('td', null, 'All together'), h('td'), h('td'),
+      h('td', { class: 'num', 'data-label': 'Servings' }, n0(st.animals.reduce((t, a) => t + a.out.servings, 0))),
+      h('td', { class: 'num', 'data-label': 'Calories' }, n0(T.animalKcal)),
+      h('td', { class: 'num', 'data-label': 'Days' }, T.animalDays == null ? '-' : n1(T.animalDays)))));
+  root.append(panel(null, h('div', { class: 'tbl-wrap' }, tbl)));
+  if (need > 0) {
+    const pct = Math.round((T.animalKcal / (need * 30.4)) * 100);
+    root.append(h('p', null, `Your animals cover about ${pct}% of your group's calories in a month.`));
+  } else root.append(h('p', { class: 'hint' }, 'Add your group to see how much of their food this covers.'));
+  root.append(h('p', { class: 'hint' }, 'Meat animals are spread over the year: if you process 12 chickens a year, that is 1 chicken a month on average.'));
 }
 
 export function render(root, sub) {
-  const cur = sub || 'garden';
-  root.append(viewHead('Homestead'));
-  root.append(tabBar([['garden', 'Garden'], ['calendar', 'Calendar'], ['seeds', 'Seeds'], ['animals', 'Animals'], ['harvest', 'Harvest']], cur, (t) => go('homestead', t)));
-  ({ calendar: calendarTab, seeds: seedsTab, animals: animalsTab, harvest: harvestTab }[cur] || gardenTab)(root);
+  const tab = sub === 'animals' ? 'animals' : 'garden';
+  root.append(viewHead('Homestead'), tabBar([['garden', 'Garden'], ['animals', 'Animals']], tab, (t) => go('homestead', t === 'garden' ? '' : t)));
+  if (tab === 'garden') garden(root); else animals(root);
 }

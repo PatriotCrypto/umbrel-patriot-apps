@@ -1,46 +1,33 @@
 'use strict';
-// JSON for the umbrelOS home-screen widgets. These endpoints are reached by
-// umbrelOS directly over the Docker network. They never include vault data
-// and honor stealth mode (sensitive categories are already filtered upstream).
+// JSON for the umbrelOS home-screen widgets (reached by umbrelOS over the Docker network).
 
-const fmtDays = (d, sustainable) => (sustainable ? 'OK' : (d == null ? '0' : String(Math.round(d))));
+const dayText = (d) => (d == null ? '-' : String(Math.round(d)));
 
-function readinessWidget(ctx) {
-  const { ready, settings } = ctx;
+function readinessWidget(sum, settings) {
+  const T = settings.targetDays;
+  const f = sum.totals.foodDays; const w = sum.totals.waterDays;
+  const have = f == null || w == null ? 0 : Math.min(f, w);
   return {
     type: 'text-with-progress',
     link: '',
-    title: settings.groupName || 'Readiness',
-    text: String(ready.score),
-    progressLabel: ready.grade,
-    progress: Math.max(0, Math.min(1, ready.score / 100)),
+    title: settings.groupName || 'Food and water',
+    text: f == null || w == null ? '-' : dayText(have),
+    progressLabel: f == null || w == null ? 'Add your group' : `days of food and water (goal ${T})`,
+    progress: Math.max(0, Math.min(1, have / Math.max(1, T))),
   };
 }
 
-function suppliesWidget(ctx) {
-  const { sup, alerts } = ctx;
-  const expiring = alerts.filter((a) => a.kind === 'expiring' || a.kind === 'expired').length;
-  const low = alerts.filter((a) => a.kind === 'low').length;
+function suppliesWidget(sum) {
   return {
     type: 'four-stats',
     link: '',
     items: [
-      { title: 'Food', text: sup.needs.kcal > 0 ? fmtDays(sup.food.days, false) : '-', subtext: 'days' },
-      { title: 'Water', text: sup.needs.water.survival > 0 ? fmtDays(sup.water.survivalDays, sup.water.survivalSustainable) : '-', subtext: sup.water.survivalSustainable ? 'sustainable' : 'days' },
-      { title: 'Expiring', text: String(expiring), subtext: 'items' },
-      { title: 'Low stock', text: String(low), subtext: 'items' },
+      { title: 'Food', text: dayText(sum.totals.foodDays), subtext: 'days' },
+      { title: 'Water', text: dayText(sum.totals.waterDays), subtext: 'days' },
+      { title: 'People', text: String(sum.needs.count), subtext: sum.needs.count === 1 ? 'person' : 'people' },
+      { title: 'Expiring', text: String(sum.totals.expiringCount), subtext: 'foods' },
     ],
   };
 }
 
-function attentionWidget(ctx) {
-  const emoji = { crit: '🔴', warn: '🟠', info: '🔵' };
-  const items = ctx.alerts.slice(0, 4).map((a) => ({
-    emoji: emoji[a.sev] || '🔵',
-    text: a.title.slice(0, 60),
-    subtext: (a.detail || '').slice(0, 40),
-  }));
-  return { type: 'list-emoji', link: '', count: items.length, items, noItemsText: 'All clear' };
-}
-
-module.exports = { readinessWidget, suppliesWidget, attentionWidget };
+module.exports = { readinessWidget, suppliesWidget };
