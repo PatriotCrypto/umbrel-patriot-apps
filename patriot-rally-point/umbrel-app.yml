@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-rally-point
 category: files
 name: Rally Point
-version: "0.7.0"
+version: "0.8.0"
 tagline: Food, water and homestead tracker for your group
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-rally-point/icon.svg
 description: >-
@@ -12,7 +12,7 @@ description: >-
   Add the people in your group (just a name and age), then add your food and your water. The Console shows days of food, days of water, and exactly how much more you need to reach your goal. Food is entered straight from the Nutrition Facts label, and anything past its best-by date is flagged.
 
 
-  Label each water supply Drinking, Cooking or Non-Potable and see a tank for each on the Console. Save your location and the Homestead tab shows the best times to start seeds, plant and harvest. Add garden beds and animals to see how close your homestead is to feeding your group.
+  Label each water supply Drinking, Cooking, Drinking and Cooking, or Non-Potable. Rain tanks are capped at their size, and your daily use, animals and garden are counted, so the Console shows how long your water really lasts, plus what your group uses each day, week and month. Track fuel and water treatment supplies too. Save your location and the Homestead tab shows the best times to start seeds, plant and harvest. Add garden beds and animals to see how close your homestead is to feeding your group.
 
 
   The Info tab has plain water treatment methods (boiling, bleach dosing, filters) and common radio frequencies. Everything stays on your Umbrel. No accounts, no telemetry.
@@ -32,7 +32,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  New Animal feed tab under Homestead. Add the feed you store (bags, bales, buckets) and Rally Point shows how long it lasts for your chickens, ducks, turkeys, rabbits, cows, goats, sheep and pigs, counting grazing in the growing season (set acres of pasture per animal) and also with no grazing, which is the safe number to plan on. It shows how much more feed you need for your goal, and the Console and a new home screen widget show feed days. Water can now be labeled Drinking and Cooking, for bottled water or rain water you treat so it is safe for both. Rain refill is now counted: give a rain tank or pool its catchment area (square feet), look up your local rainfall, and Rally Point adds a cautious refill to your days of water, using a drier-than-usual year, only 80% collection, and your driest month. A new Rain refill table on the Water tab shows gallons per month. The water widget on the home screen now shows four kinds of water.
+  Water math is rebuilt. Rally Point now runs your water day by day for a year: your group's daily drinking and cooking, rain refill that can never exceed a tank's size (a 400 gallon barrel holds 400), and animal and garden water in your non-potable use. The Console has one Drinking and Cooking gauge, a Non-Potable gauge, and a new What your group uses table showing food, water, feed and fuel per day, week and month. New Fuel tab tracks firewood, propane and gasoline and how many days each lasts. New Water treatment panel tracks bleach, filters and tablets and how many gallons they can treat, and the Info tab has step by step instructions for making a rain tank safe to cook with and drink. Animals now have a water per day setting and Settings has garden water. New Liquid Glass look, now the default.
 widgets:
   - id: readiness
     type: text-with-progress
@@ -73,18 +73,18 @@ widgets:
       type: four-stats
       link: ""
       items:
-        - title: Drinking
-          text: "36"
-          subtext: gal
-        - title: Cooking
-          text: "0"
-          subtext: gal
-        - title: Both
-          text: "310"
+        - title: Drink + cook
+          text: "420"
           subtext: gal
         - title: Non-potable
           text: "22k"
           subtext: gal
+        - title: Water
+          text: "152"
+          subtext: days
+        - title: Rain refill
+          text: "673"
+          subtext: gal/mo
   - id: homestead
     type: text-with-progress
     refresh: 5m
@@ -107,3 +107,14 @@ widgets:
       text: "67"
       progressLabel: days of feed with no grazing (rabbits)
       progress: 0.74
+  - id: fuel
+    type: text-with-progress
+    refresh: 5m
+    endpoint: /widgets/fuel
+    example:
+      type: text-with-progress
+      link: ""
+      title: Fuel and heat
+      text: "100"
+      progressLabel: days of fuel (lowest, goal 90)
+      progress: 1

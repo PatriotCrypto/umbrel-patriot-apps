@@ -12,6 +12,7 @@
 // feedLb: pounds of feed per animal, as fed. feedMode 'day' = per animal per day;
 // 'year' = the whole raising of one animal that is processed (spread over 12 months).
 // grazePct: the most of its feed that grazing can ever supply, in the growing season.
+// waterGal: gallons of water one animal drinks a day (average, a cautious mid-summer-leaning figure).
 const FEED_GROUPS = [
   { id: 'poultry', label: 'Chickens, ducks and turkeys' },
   { id: 'rabbits', label: 'Rabbits' },
@@ -21,19 +22,19 @@ const FEED_GROUPS = [
 ];
 const feedGroupById = (id) => FEED_GROUPS.find((g) => g.id === id) || null;
 const FEED = {
-  'hens':      { group: 'poultry', feedLb: 0.25, feedMode: 'day',  grazePct: 25 },
-  'ducks':     { group: 'poultry', feedLb: 0.3,  feedMode: 'day',  grazePct: 25 },
-  'cow-milk':  { group: 'cattle',  feedLb: 28,   feedMode: 'day',  grazePct: 100 },
-  'goat-milk': { group: 'goats',   feedLb: 5,    feedMode: 'day',  grazePct: 100 },
-  'bees':      { group: 'none',    feedLb: 0,    feedMode: 'day',  grazePct: 0 },
-  'broilers':  { group: 'poultry', feedLb: 18,   feedMode: 'year', grazePct: 25 },
-  'turkeys':   { group: 'poultry', feedLb: 90,   feedMode: 'year', grazePct: 25 },
-  'rabbits':   { group: 'rabbits', feedLb: 20,   feedMode: 'year', grazePct: 30 },
-  'goat-meat': { group: 'goats',   feedLb: 600,  feedMode: 'year', grazePct: 100 },
-  'sheep':     { group: 'goats',   feedLb: 800,  feedMode: 'year', grazePct: 100 },
-  'pigs':      { group: 'pigs',    feedLb: 700,  feedMode: 'year', grazePct: 20 },
-  'beef':      { group: 'cattle',  feedLb: 8000, feedMode: 'year', grazePct: 100 },
-  'other':     { group: 'none',    feedLb: 0,    feedMode: 'day',  grazePct: 0 },
+  'hens':      { group: 'poultry', feedLb: 0.25, feedMode: 'day',  grazePct: 25, waterGal: 0.06 },
+  'ducks':     { group: 'poultry', feedLb: 0.3,  feedMode: 'day',  grazePct: 25, waterGal: 0.15 },
+  'cow-milk':  { group: 'cattle',  feedLb: 28,   feedMode: 'day',  grazePct: 100, waterGal: 25 },
+  'goat-milk': { group: 'goats',   feedLb: 5,    feedMode: 'day',  grazePct: 100, waterGal: 2 },
+  'bees':      { group: 'none',    feedLb: 0,    feedMode: 'day',  grazePct: 0, waterGal: 0 },
+  'broilers':  { group: 'poultry', feedLb: 18,   feedMode: 'year', grazePct: 25, waterGal: 0.08 },
+  'turkeys':   { group: 'poultry', feedLb: 90,   feedMode: 'year', grazePct: 25, waterGal: 0.15 },
+  'rabbits':   { group: 'rabbits', feedLb: 20,   feedMode: 'year', grazePct: 30, waterGal: 0.1 },
+  'goat-meat': { group: 'goats',   feedLb: 600,  feedMode: 'year', grazePct: 100, waterGal: 1.5 },
+  'sheep':     { group: 'goats',   feedLb: 800,  feedMode: 'year', grazePct: 100, waterGal: 1.5 },
+  'pigs':      { group: 'pigs',    feedLb: 700,  feedMode: 'year', grazePct: 20, waterGal: 3 },
+  'beef':      { group: 'cattle',  feedLb: 8000, feedMode: 'year', grazePct: 100, waterGal: 12 },
+  'other':     { group: 'none',    feedLb: 0,    feedMode: 'day',  grazePct: 0, waterGal: 0 },
 };
 
 const KINDS = [

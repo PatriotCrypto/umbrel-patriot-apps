@@ -1,6 +1,6 @@
 {
   "name": "rally-point",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A simple food and water tracker for your group, for Umbrel: days of supply, planting calendar, animals, water and radio info.",
   "main": "server.js",
   "license": "MIT",

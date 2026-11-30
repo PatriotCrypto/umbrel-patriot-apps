@@ -10,6 +10,7 @@ It answers one question: **do you have enough food and water stored, and for how
 - **Water:** containers you have filled, and how many gallons each holds.
 - **Console:** days of food, days of water, and how much more you need to reach your goal. Two home-screen widgets.
 - **Homestead:** save your location (ZIP or city) to see when to start seeds, plant and harvest. Add animals (hens, goats, cows, pigs, bees and more) to see what they make each month and how many days of food that covers. The **Animal feed** tab tracks the feed you store (bags, bales, buckets) against what each kind of animal eats, with grazing counted in the growing season and also with none.
+- **Water and usage:** a day-by-day water model with your group's daily use, animal and garden water, and rain refill that never exceeds a tank's size. The Console shows what your group uses per day, week and month. **Fuel** tracks firewood, propane and gas, and **Water treatment** tracks bleach, filters and tablets.
 - **Info:** water treatment methods with a bleach dose calculator, and common radio frequencies. Works offline.
 - Four looks, backup and restore.
 

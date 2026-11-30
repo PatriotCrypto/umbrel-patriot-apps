@@ -1,32 +1,71 @@
 // Console: food, water and homestead at a glance.
-import { h, bar, badge, btn, n0, n1 } from './ui.js';
+import { h, bar, badge, btn, n0, n1, n2 } from './ui.js';
 import { RP, go } from './core.js';
 import { viewHead, panel, ring, tank, daysKind, expText, dayStr } from './parts.js';
 
-const WATER_TYPES = [
-  ['drink', 'Drinking', 'w-drink', 'Safe to drink'],
-  ['cook', 'Cooking', 'w-cook', 'For cooking only'],
-  ['both', 'Drinking and Cooking', 'w-both', 'Safe for both'],
-  ['other', 'Non-Potable', 'w-other', 'Flushing, cleaning, laundry'],
-];
-
 function waterTanks(st, goal) {
-  const L = st.totals.waterLevels;
+  const P = st.totals.potable; const N = st.totals.nonPotable;
   const box = h('div', { class: 'tanks' });
-  for (const [id, label, cls, what] of WATER_TYPES) {
-    const lv = L[id];
-    if (lv.gallons <= 0 && lv.capacity <= 0 && id !== 'drink' && id !== 'other') continue;   // hide an unused kind
-    // Full if we know the capacity, otherwise how close it is to the goal in days.
-    const frac = lv.fullPct != null ? lv.fullPct / 100 : (lv.days == null ? 0 : Math.min(1, lv.days / Math.max(1, goal)));
-    const basis = lv.fullPct != null ? `of ${n0(lv.capacity)} gal tank` : `of your ${goal}-day goal`;
+  const fracOf = (lv) => (lv.fullPct != null ? lv.fullPct / 100 : (lv.days == null ? 0 : Math.min(1, lv.days / Math.max(1, goal))));
+  const basisOf = (lv) => (lv.fullPct != null ? `of ${n0(lv.capacity)} gal capacity` : `of your ${goal}-day goal`);
+  const daysText = (lv, what) => (lv.days == null ? what : (lv.days >= 3650 ? 'Holds all year with rain refill' : `${n1(lv.days)} days`));
+  const pf = fracOf(P);
+  box.append(tank({
+    title: 'Drinking and Cooking', cls: 'w-both', frac: pf, big: n0(P.gallons), unit: 'gal',
+    days: daysText(P, 'Safe to drink and cook with'),
+    sub: `${Math.round(pf * 100)}% ${basisOf(P)}. Uses ${n1(P.perDay)} gal a day` + (P.refillPerMonth > 0 ? `. Rain adds about ${n0(P.refillPerMonth)} gal a month (cautious, capped by tank size)` : ''),
+    onclick: () => go('water'),
+  }));
+  if (N.gallons > 0 || N.capacity > 0 || N.perDay > 0) {
+    const nf = fracOf(N);
     box.append(tank({
-      title: label, cls, frac, big: n0(lv.gallons), unit: 'gal',
-      days: lv.days == null ? what : (lv.days >= 3650 ? 'Rain refill covers your use' : `${n1(lv.days)} days`),
-      sub: `${Math.round(frac * 100)}% ${basis}` + (lv.refillPerMonth > 0 ? `. Rain refills about ${n0(lv.refillPerMonth)} gal a month (cautious)` : ''),
+      title: 'Non-Potable', cls: 'w-other', frac: nf, big: n0(N.gallons), unit: 'gal',
+      days: daysText(N, 'Flushing, cleaning, laundry, animals, garden'),
+      sub: `${Math.round(nf * 100)}% ${basisOf(N)}. Uses ${n1(N.perDay)} gal a day (group ${n1(N.group)}, animals ${n1(N.animals)}, garden ${n1(N.garden)})` + (N.refillPerMonth > 0 ? `. Rain adds about ${n0(N.refillPerMonth)} gal a month` : ''),
       onclick: () => go('water'),
     }));
   }
   return box;
+}
+
+function usagePanel(st) {
+  const U = st.totals.usage; const N = st.totals.nonPotable;
+  if (!st.needs.count) return null;
+  const rows = [];
+  const add = (label, perDay, unit, dec) => {
+    if (!(perDay > 0)) return;
+    const f = dec === 2 ? n2 : dec ? n1 : n0;
+    rows.push(h('tr', null, h('td', null, label), h('td', { class: 'num', 'data-label': 'A day' }, `${f(perDay)} ${unit}`),
+      h('td', { class: 'num', 'data-label': 'A week' }, `${f(perDay * 7)} ${unit}`), h('td', { class: 'num', 'data-label': 'A month' }, `${f(perDay * 30.4)} ${unit}`)));
+  };
+  add('Food', U.kcalDay, 'cal');
+  if (U.servingsDay) add('Food servings', U.servingsDay, 'servings', true);
+  add('Drinking water', U.drinkDay, 'gal', true);
+  add('Cooking water', U.cookDay, 'gal', true);
+  add('Non-potable, group', U.groupOtherDay, 'gal', true);
+  add('Animal water', U.animalWaterDay, 'gal', true);
+  add('Garden water' + (U.gardenInSeason ? '' : ' (off season)'), U.gardenInSeason ? U.gardenWaterDay : 0, 'gal', true);
+  add('Animal feed', U.feedLbDay, 'lb', true);
+  for (const f of U.fuelUses) add(f.name, f.perDay, f.unit, 2);
+  if (!rows.length) return null;
+  const tbl = h('table', { class: 'tbl keep' },
+    h('thead', null, h('tr', null, h('th', null, 'Your group uses'), h('th', { class: 'num' }, 'A day'), h('th', { class: 'num' }, 'A week'), h('th', { class: 'num' }, 'A month'))),
+    h('tbody', null, rows));
+  return panel('What your group uses', h('div', { class: 'tbl-wrap' }, tbl));
+}
+
+function fuelPanel(st) {
+  if (!st.fuel.length) return null;
+  const goal = st.settings.targetDays;
+  const rows = h('div', { class: 'feedrows' });
+  for (const f of st.fuel.filter((x) => x.days != null)) {
+    const kind = daysKind(f.days, goal);
+    rows.append(h('div', { class: 'feedrow', onclick: () => go('fuel') },
+      h('div', { class: 'f-name' }, f.name, h('span', { class: 'dim small' }, ` ${n1(f.qty)} ${f.unit}, uses ${n2(f.perDay)} a day`)),
+      bar(f.days / Math.max(1, goal), kind),
+      h('div', { class: 'f-days' }, h('strong', { class: kind + '-t' }, `${dayStr(f.days, n0)} days`))));
+  }
+  return panel('Fuel and heat', h('div', { class: 'panel-body' }, rows.childNodes.length ? rows : h('p', { class: 'dim' }, 'Add how much you use a day to see how long your fuel lasts.')));
 }
 
 function homesteadPanel(st) {
@@ -98,7 +137,7 @@ export function render(root) {
     ring({ title: 'Food', big: T.foodDays == null ? '-' : n0(T.foodDays), unit: 'days', frac: T.foodDays == null ? 0 : T.foodDays / Math.max(1, goal),
       kind: T.foodDays == null ? '' : daysKind(T.foodDays, goal), sub: `${n0(T.foodKcal)} cal stored`, onclick: () => go('food') }),
     ring({ title: 'Drinking and cooking water', big: dayStr(T.waterDays, n0), unit: 'days', frac: T.waterDays == null ? 0 : T.waterDays / Math.max(1, goal),
-      kind: T.waterDays == null ? '' : daysKind(T.waterDays, goal), sub: `${n0(T.gallons)} gal to drink or cook`, onclick: () => go('water') }),
+      kind: T.waterDays == null ? '' : daysKind(T.waterDays, goal), sub: `${n0(T.gallons)} gal on hand${T.potable.refillPerMonth > 0 ? ', rain refills' : ''}`, onclick: () => go('water') }),
     ring({ title: 'Homestead', big: H.coveragePct == null ? '-' : H.coveragePct, unit: H.coveragePct == null ? '' : '%', frac: H.coveragePct == null ? 0 : Math.min(1, H.coveragePct / 100),
       kind: H.coveragePct == null ? '' : (H.coveragePct >= 100 ? 'good' : H.coveragePct >= 50 ? 'warn' : 'crit'), sub: H.sustainable ? 'feeds your group' : 'of daily food', onclick: () => go('homestead', 'animals') }));
   root.append(h('div', { class: 'hero' },
@@ -108,16 +147,19 @@ export function render(root) {
     rings));
 
   root.append(panel('Water on hand', h('div', { class: 'panel-body' }, waterTanks(st, goal),
+    T.treat.needGallons > 0 ? h('p', { class: T.treat.shortGallons > 0 ? 'warn-t' : 'dim' }, `You will treat about ${n0(T.treat.needGallons)} gallons of this. ` + (T.treat.shortGallons > 0 ? `Your treatment supplies cover ${n0(T.treat.haveGallons)}. ` : 'Your treatment supplies cover it. '), h('a', { href: '#/water' }, 'Water treatment')) : null,
     T.needMoreGal > 0 ? h('p', { class: 'warn-t' }, `Add ${n0(T.needMoreGal)} more gallons of drinking and cooking water to reach ${goal} days.`)
       : (st.needs.count && st.water.length ? h('p', { class: 'good-t' }, `You have enough drinking and cooking water for ${goal} days.`) : null))));
 
+  const up = usagePanel(st); if (up) root.append(up);
   root.append(homesteadPanel(st));
+  const fuelp = fuelPanel(st); if (fuelp) root.append(fuelp);
   const fp = feedPanel(st); if (fp) root.append(fp);
 
   if (st.needs.count) {
     root.append(panel('Your goal', h('div', { class: 'panel-body' },
       goalRow('Food', T.foodDays, goal, `${n0(T.foodKcal)} calories stored.`, T.needMoreKcal, 'calories'),
-      goalRow('Drinking and cooking water', T.waterDays, goal, `${n1(T.gallons)} gallons stored.`, T.needMoreGal, 'gallons'))));
+      goalRow('Drinking and cooking water', T.waterDays, goal, `${n1(T.gallons)} gallons on hand.`, T.needMoreGal, 'gallons'))));
   }
 
   const soon = st.food.filter((f) => f.expStatus === 'soon' || f.expStatus === 'expired').sort((a, b) => a.expDays - b.expDays);
@@ -142,7 +184,7 @@ function goalRow(label, days, target, have, need, unitWord) {
     ? h('span', { class: 'warn-t' }, `Add ${n0(need)} ${unitWord} to reach ${target} days.`)
     : h('span', { class: 'good-t' }, `You have enough for ${target} days.`);
   return h('div', { class: 'goal' },
-    h('div', { class: 'goal-top' }, h('strong', null, label), h('span', { class: 'dim' }, days == null ? '-' : (days >= 3650 ? `refill covers your ${target} days` : `${n1(days)} of ${target} days`))),
+    h('div', { class: 'goal-top' }, h('strong', null, label), h('span', { class: 'dim' }, days == null ? '-' : (days >= 3650 ? `holds past your ${target} days` : `${n1(days)} of ${target} days`))),
     bar(days == null ? 0 : days / Math.max(1, target), kind),
     h('div', { class: 'hint' }, have, ' ', gap));
 }

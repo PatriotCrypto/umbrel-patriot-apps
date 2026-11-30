@@ -134,6 +134,7 @@ function editAnimal(a) {
       { key: 'per', label: 'Amount from each animal', type: 'number', min: 0, value: src.per, adv: true },
       { key: 'kcal', label: 'Calories per unit', type: 'number', min: 0, value: src.kcal, adv: true },
       { key: 'serv', label: 'Servings per unit', type: 'number', min: 0, value: src.serv, adv: true, hint: 'Egg serving = 2 eggs, meat = 4 oz, milk = 1 cup.' },
+      { key: 'waterGal', label: 'Water it drinks (gallons per animal per day)', type: 'number', min: 0, value: src.waterGal != null ? src.waterGal : 0, adv: true, hint: 'A cow drinks about 25 gallons on a warm day, a hen about a cup. This comes out of your non-potable water.' },
       { key: 'group', label: 'Feed it eats', type: 'select', options: [['none', 'None (no feed to store)']].concat(RP.meta.feedGroups.map((g) => [g.id, g.label])), value: src.group || 'none', adv: true },
       { key: 'feedLb', label: 'Pounds of feed', type: 'number', min: 0, value: src.feedLb, adv: true, hint: 'As fed, in pounds. A laying hen eats about a quarter pound a day.' },
       { key: 'feedMode', label: 'Counted', type: 'select', options: [['day', 'Per animal, each day'], ['year', 'In all, for each animal raised and processed']], value: src.feedMode || 'day', adv: true },
@@ -143,7 +144,7 @@ function editAnimal(a) {
       if (key !== 'kind') return;
       const k = kindOf(val); if (!k) return;
       inputs.product.value = k.product; inputs.unit.value = k.unit; inputs.per.value = k.per; inputs.kcal.value = k.kcal; inputs.serv.value = k.serv; inputs.mode.value = k.mode;
-      inputs.group.value = k.group; inputs.feedLb.value = k.feedLb; inputs.feedMode.value = k.feedMode; inputs.grazePct.value = k.grazePct;
+      inputs.waterGal.value = k.waterGal; inputs.group.value = k.group; inputs.feedLb.value = k.feedLb; inputs.feedMode.value = k.feedMode; inputs.grazePct.value = k.grazePct;
       setUnits(k, val === 'other');
       if (val === 'other') fm.details.open = true;
     },

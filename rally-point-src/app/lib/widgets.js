@@ -33,15 +33,15 @@ function suppliesWidget(sum) {
 const gal = (g) => (g >= 10000 ? Math.round(g / 1000) + 'k' : String(Math.round(g)));
 
 function waterWidget(sum) {
-  const L = sum.totals.waterLevels;
+  const T = sum.totals; const P = T.potable; const N = T.nonPotable;
   return {
     type: 'four-stats',
     link: '',
     items: [
-      { title: 'Drinking', text: gal(L.drink.gallons), subtext: 'gal' },
-      { title: 'Cooking', text: gal(L.cook.gallons), subtext: 'gal' },
-      { title: 'Both', text: gal(L.both.gallons), subtext: 'gal' },
-      { title: 'Non-potable', text: gal(L.other.gallons), subtext: 'gal' },
+      { title: 'Drink + cook', text: gal(P.gallons), subtext: 'gal' },
+      { title: 'Non-potable', text: gal(N.gallons), subtext: 'gal' },
+      { title: 'Water', text: dayText(T.waterDays), subtext: 'days' },
+      { title: 'Rain refill', text: gal(P.refillPerMonth + N.refillPerMonth), subtext: 'gal/mo' },
     ],
   };
 }
@@ -71,4 +71,16 @@ function feedWidget(sum) {
   };
 }
 
-module.exports = { readinessWidget, suppliesWidget, waterWidget, homesteadWidget, feedWidget };
+function fuelWidget(sum, settings) {
+  const d = sum.totals.fuelDays;
+  return {
+    type: 'text-with-progress',
+    link: '',
+    title: 'Fuel and heat',
+    text: d == null ? '-' : dayText(d),
+    progressLabel: d == null ? 'Add your fuel' : `days of fuel (lowest, goal ${settings.targetDays})`,
+    progress: d == null ? 0 : Math.max(0, Math.min(1, d / Math.max(1, settings.targetDays))),
+  };
+}
+
+module.exports = { readinessWidget, suppliesWidget, waterWidget, homesteadWidget, feedWidget, fuelWidget };

@@ -100,23 +100,56 @@ test('water that serves for both drinking and cooking, and rain refill', async (
   assert.equal(tank.use, 'both'); assert.equal(tank.catchment, 300);
   let s = (await t.call('GET', '/api/state')).j;
   assert.equal(s.totals.gallons, 20 + 400);                          // both counts once, not twice
-  // without rain data the tank is just stored water: (20 + 400) drinkable, need 1.375 to drink and 2.75 in all
-  assert.equal(s.totals.waterDays, Math.round(Math.min(420 / 1.375, 420 / 2.75) * 10) / 10);
+  // without rain data the tank is just stored water: 420 gallons, 2.75 a day to drink and cook, about 152 days
+  assert.ok(Math.abs(s.totals.waterDays - 420 / 2.75) < 0.5);
   assert.ok(s.totals.waterDays > base);
-  assert.equal(s.totals.waterLevels.both.refillPerMonth, 0);
-  // rainfall known: cautious refill from the driest month
+  assert.equal(s.totals.potable.refillPerMonth, 0);
+  // rainfall known: cautious refill, arriving in storms, never more than the tank holds
   await t.call('PUT', '/api/settings', { rain: { monthly: [1, 2, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2], avg: [3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3], years: 10 } });
   s = (await t.call('GET', '/api/state')).j;
-  const perDay = 300 * (1 / 30.4) * 0.623 * 0.8;                     // 1 inch in the driest month, 80% collected
-  assert.equal(s.totals.waterLevels.both.refillPerDay, Math.round(perDay * 10) / 10);
-  assert.equal(s.totals.waterLevels.both.refillPerMonth, Math.round(perDay * 30.4));
+  assert.ok(s.totals.potable.refillPerMonth > 0);
   assert.ok(s.totals.waterDays > 420 / 2.75);                        // refill stretches the supply
-  // a big enough catchment means the refill covers daily use
-  await t.call('PUT', `/api/c/water/${tank.id}`, { name: 'Rain tank', use: 'both', qty: 1, gallonsEach: 400, capacity: 400, catchment: 3000 });
+  assert.ok(s.totals.potable.gallons <= 420);                        // today's stored water is what is on hand
+  // the tank can never hold more than 400 gallons, however much rain falls
+  await t.call('PUT', `/api/c/water/${tank.id}`, { name: 'Rain tank', use: 'both', qty: 1, gallonsEach: 400, capacity: 400, catchment: 30000 });
   s = (await t.call('GET', '/api/state')).j;
-  assert.equal(s.totals.waterDays, 9999);
+  assert.equal(s.totals.waterDays, 9999);                            // a huge roof carries 2.75 gal a day all year
+  assert.ok(s.totals.treat !== undefined);
+  // a modest roof that cannot keep up shows a finite number of days, not infinity
+  await t.call('PUT', `/api/c/water/${tank.id}`, { name: 'Rain tank', use: 'both', qty: 1, gallonsEach: 400, capacity: 400, catchment: 50 });
+  s = (await t.call('GET', '/api/state')).j;
+  assert.ok(s.totals.waterDays < 3650 && s.totals.waterDays > 420 / 2.75);
+  // dry year: no rain at all and the tank drains
+  await t.call('PUT', '/api/settings', { rain: { monthly: [0,0,0,0,0,0,0,0,0,0,0,0], avg: [3,3,4,4,4,4,4,3,3,3,3,3], years: 10 } });
+  s = (await t.call('GET', '/api/state')).j;
+  assert.ok(Math.abs(s.totals.waterDays - 420 / 2.75) < 0.5);
   await t.call('DELETE', `/api/c/water/${tank.id}`);
   await t.call('PUT', '/api/settings', { rain: null });
+});
+
+test('treated water, treatment supplies and the usage block', async () => {
+  const tank = (await t.call('POST', '/api/c/water', { name: 'Rain tank', use: 'both', qty: 1, gallonsEach: 400, capacity: 400, treat: 'true', treatedOn: '2026-11-01' })).j.rec;
+  assert.equal(tank.treat, true);
+  const bl = (await t.call('POST', '/api/c/supplies', { name: 'Bleach', kind: 'bleach', qty: 2, sizeOz: 121, strengthPct: 6 })).j.rec;
+  assert.equal(bl.kind, 'bleach');
+  const s = (await t.call('GET', '/api/state')).j;
+  assert.ok(s.totals.treat.needGallons > 0);
+  assert.ok(s.totals.treat.haveGallons > 1000);
+  assert.equal(s.totals.treat.shortGallons, 0);
+  assert.ok(s.totals.usage.drinkDay > 0 && s.totals.usage.kcalDay > 0);
+  assert.ok(s.water.find((w) => w.id === tank.id).treatDue);
+  await t.call('DELETE', `/api/c/supplies/${bl.id}`); await t.call('DELETE', `/api/c/water/${tank.id}`);
+});
+
+test('fuel: days of fuel from what you have and what you burn', async () => {
+  const f = (await t.call('POST', '/api/c/fuel', { name: 'Firewood', kind: 'wood', unit: 'cords', qty: 3, perDay: 0.03 })).j.rec;
+  assert.equal(f.name, 'Firewood');
+  let s = (await t.call('GET', '/api/state')).j;
+  assert.equal(s.fuel.find((x) => x.id === f.id).days, 100);
+  assert.equal(s.totals.fuelDays, 100);
+  assert.equal((await t.call('POST', '/api/c/fuel', { name: '', qty: 1 })).status, 400);
+  assert.equal((await t.call('GET', '/widgets/fuel')).j.type, 'text-with-progress');
+  await t.call('DELETE', `/api/c/fuel/${f.id}`);
 });
 
 test('homestead: garden beds and animals vs the group', async () => {
@@ -238,7 +271,7 @@ test('widgets', async () => {
   assert.equal(w1.type, 'text-with-progress'); assert.ok(w1.progress >= 0 && w1.progress <= 1);
   assert.equal(w2.type, 'four-stats'); assert.equal(w2.items.length, 4);
   const w3 = (await t.call('GET', '/widgets/water')).j; const w4 = (await t.call('GET', '/widgets/homestead')).j;
-  assert.equal(w3.type, 'four-stats'); assert.deepEqual(w3.items.map((i) => i.title), ['Drinking', 'Cooking', 'Both', 'Non-potable']);
+  assert.equal(w3.type, 'four-stats'); assert.deepEqual(w3.items.map((i) => i.title), ['Drink + cook', 'Non-potable', 'Water', 'Rain refill']);
   assert.equal(w4.type, 'text-with-progress'); assert.ok(w4.progress >= 0 && w4.progress <= 1);
   assert.equal((await fetch(t.base + '/widgets/attention')).status, 404);
 });

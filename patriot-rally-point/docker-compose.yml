@@ -8,7 +8,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   web:
-    image: ghcr.io/patriotcrypto/rally-point:0.7.0@sha256:8ad19270cae37ee1f3dcff665146a5848ad9d9ecf3bef3ea4a1a9bb4f1db30ad
+    image: ghcr.io/patriotcrypto/rally-point:0.8.0@sha256:463fc12c0ce151ed7e6922d7f02027690bf17ff90004b45192596c93db69d97f
     restart: on-failure
     stop_grace_period: 15s
     environment:

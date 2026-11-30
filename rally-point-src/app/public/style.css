@@ -379,3 +379,51 @@ i.cal.hv { background: var(--accent); color: var(--accent-ink); }
 .feedrow { display: grid; gap: .3rem; cursor: pointer; padding: .2rem 0; }
 .feedrow:hover .f-name { color: var(--accent); }
 .f-name { font-weight: 700; }
+
+/* ---------- v0.8 Liquid Glass (default look) */
+[data-skin="glass"] {
+  --bg: #0a1020; --bg2: #0e1630; --panel: rgba(255,255,255,.07); --panel2: rgba(255,255,255,.10); --line: rgba(255,255,255,.14); --line2: rgba(255,255,255,.24);
+  --text: #eef3ff; --dim: #a3b0cc; --accent: #7cc4ff; --accent-ink: #04162b; --accent2: #7ce0c3;
+  --good: #6fe0a0; --warn: #ffcb6b; --crit: #ff7a6b; --info: #7cc4ff;
+  --head: var(--font); --r: 18px; --shadow: 0 8px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18);
+}
+[data-skin="glass"] body {
+  background-color: #0a1020;
+  background-image: radial-gradient(60% 50% at 12% 8%, rgba(86,140,255,.38), transparent 70%), radial-gradient(50% 45% at 92% 18%, rgba(124,224,195,.26), transparent 70%), radial-gradient(60% 50% at 70% 100%, rgba(170,110,255,.30), transparent 70%);
+  background-attachment: fixed; background-size: auto;
+}
+[data-skin="glass"] h2, [data-skin="glass"] h3 { text-transform: none; letter-spacing: 0; }
+[data-skin="glass"] h2 { font-size: 1.5rem; font-weight: 650; }
+[data-skin="glass"] #top, [data-skin="glass"] #side {
+  background: rgba(14,22,48,.55); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); border-color: var(--line);
+}
+[data-skin="glass"] #top { border-bottom: 1px solid var(--line); }
+[data-skin="glass"] #brand { letter-spacing: .04em; }
+[data-skin="glass"] .panel, [data-skin="glass"] .hero, [data-skin="glass"] .tile, [data-skin="glass"] .modal, [data-skin="glass"] .toast, [data-skin="glass"] .tankcard, [data-skin="glass"] .ringbox, [data-skin="glass"] .notice, [data-skin="glass"] details.adv, [data-skin="glass"] .calc {
+  background: linear-gradient(145deg, rgba(255,255,255,.12), rgba(255,255,255,.04));
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+[data-skin="glass"] .hero { background-image: radial-gradient(120% 140% at 0% 0%, rgba(124,196,255,.22), transparent 60%), linear-gradient(145deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); }
+[data-skin="glass"] .tankcard, [data-skin="glass"] .ringbox { background-color: rgba(255,255,255,.05); }
+[data-skin="glass"] .panel-head { border-bottom: 1px solid var(--line); }
+[data-skin="glass"] .backdrop { background: rgba(5,8,20,.55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+[data-skin="glass"] .modal { background: rgba(20,30,62,.78); }
+[data-skin="glass"] .tank { border-radius: 14px 14px 18px 18px; background: rgba(255,255,255,.06); border: 1px solid var(--line2); box-shadow: inset 0 2px 6px rgba(0,0,0,.3); }
+[data-skin="glass"] .tank .fill { background: linear-gradient(180deg, color-mix(in srgb, var(--wc) 55%, #fff 30%), var(--wc)); box-shadow: inset 0 2px 0 rgba(255,255,255,.4); }
+[data-skin="glass"] .ringsvg .track { stroke: rgba(255,255,255,.12); }
+[data-skin="glass"] .btn, [data-skin="glass"] .chipbtn, [data-skin="glass"] .qbtn, [data-skin="glass"] .tabs button {
+  border-radius: 999px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+[data-skin="glass"] .btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 90%, #fff 25%), var(--accent)); border-color: transparent; box-shadow: 0 4px 16px rgba(124,196,255,.35), inset 0 1px 0 rgba(255,255,255,.5); }
+[data-skin="glass"] input, [data-skin="glass"] select, [data-skin="glass"] textarea { background: rgba(255,255,255,.08); border: 1px solid var(--line2); border-radius: 12px; color: var(--text); }
+[data-skin="glass"] input:focus, [data-skin="glass"] select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+[data-skin="glass"] select option { background: #14203f; color: var(--text); }
+[data-skin="glass"] .bar, [data-skin="glass"] .split { background: rgba(255,255,255,.1); border-color: var(--line); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-skin="glass"] .panel, [data-skin="glass"] .hero, [data-skin="glass"] .tile, [data-skin="glass"] .modal, [data-skin="glass"] #top, [data-skin="glass"] #side { background: #16213f; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-skin="glass"] .panel, [data-skin="glass"] .hero, [data-skin="glass"] .tile, [data-skin="glass"] .modal, [data-skin="glass"] #top, [data-skin="glass"] #side, [data-skin="glass"] .tankcard, [data-skin="glass"] .ringbox { background: #16213f; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.hide.field, .field.hide { display: none !important; }

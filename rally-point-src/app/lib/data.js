@@ -16,6 +16,7 @@ const DEFAULTS = {
   cookPerDay: 0.5,      // gallons per adult per day for cooking and washing food
   waterPerDay: 1,       // drinking + cooking (kept in step with the two above)
   otherPerDay: 4,       // gallons per person per day of non-potable water (flushing, cleaning, laundry)
+  gardenWaterPerSqft: 0.05, // gallons per square foot of garden bed per day in the growing season, on top of rain
   targetDays: 30,
   location: { label: '', lat: null, lon: null },
   frost: { last: '04-25', first: '10-15', auto: false },
@@ -67,6 +68,7 @@ function cleanSettings(cur, patch) {
   out.cookPerDay = round(cook, 3);
   out.waterPerDay = round(out.drinkPerDay + out.cookPerDay, 3);
   out.otherPerDay = num(has(p, 'otherPerDay') ? p.otherPerDay : c.otherPerDay, DEFAULTS.otherPerDay, 0, 50);
+  out.gardenWaterPerSqft = num(has(p, 'gardenWaterPerSqft') ? p.gardenWaterPerSqft : c.gardenWaterPerSqft, DEFAULTS.gardenWaterPerSqft, 0, 2);
   out.targetDays = Math.round(num(has(p, 'targetDays') ? p.targetDays : c.targetDays, DEFAULTS.targetDays, 1, 3650));
   const loc = has(p, 'location') && p.location ? p.location : (c.location || {});
   const lat = num(loc.lat, null, -90, 90);
@@ -122,7 +124,9 @@ function cleanWater(input) {
   const use = WATER_USES.includes(input.use) ? input.use : 'drink';
   const capacity = num(input.capacity, 0, 0, 1e9);   // optional: gallons it holds when full (tank, barrel, pool)
   const catchment = num(input.catchment, 0, 0, 1e7); // optional: square feet of roof (or pool surface) that rain fills it from
-  return { name, use, qty: round(qty, 3), gallonsEach: round(gallonsEach, 4), capacity: round(capacity, 2), catchment: round(catchment, 1) };
+  const treated = input.treat === true || input.treat === 'true' || input.treat === 'on' || input.treat === 1 || input.treat === '1';   // I treat this water before use
+  const treatedOn = input.treatedOn && isDate(String(input.treatedOn)) ? String(input.treatedOn) : '';
+  return { name, use, qty: round(qty, 3), gallonsEach: round(gallonsEach, 4), capacity: round(capacity, 2), catchment: round(catchment, 1), treat: treated, treatedOn };
 }
 
 // Garden beds: what they grow decides a rough calories-per-square-foot-per-year starting point.
@@ -156,6 +160,69 @@ function cleanFeed(input) {
   return { name, group: g.id, qty: round(qty, 3), lbsEach: round(lbsEach, 3) };
 }
 
+// Fuel and heat: wood, propane, gas for the generator, and so on. Days = on hand / used per day.
+const FUEL_KINDS = [
+  { id: 'wood', label: 'Firewood', unit: 'cords' },
+  { id: 'propane', label: 'Propane', unit: 'gallons' },
+  { id: 'gas', label: 'Gasoline', unit: 'gallons' },
+  { id: 'diesel', label: 'Diesel or kerosene', unit: 'gallons' },
+  { id: 'charcoal', label: 'Charcoal or pellets', unit: 'lb' },
+  { id: 'other', label: 'Other', unit: '' },
+];
+const fuelKindById = (id) => FUEL_KINDS.find((k) => k.id === id) || null;
+
+function cleanFuel(input) {
+  const name = str(input && input.name, 80);
+  if (!name) throw new Error('Name is required');
+  const kind = fuelKindById(input.kind) || FUEL_KINDS[0];
+  const qty = num(input.qty, NaN, 0, 1e9);
+  if (!Number.isFinite(qty)) throw new Error('How much you have is required');
+  const unit = str(input.unit, 16) || kind.unit;
+  const perDay = num(input.perDay, NaN, 0, 1e9);
+  if (!Number.isFinite(perDay)) throw new Error('How much you use a day is required');
+  return { name, kind: kind.id, qty: round(qty, 3), unit, perDay: round(perDay, 4) };
+}
+
+// Water treatment supplies. Bleach is worked out from bottle size and strength; others from gallons each treats.
+const SUPPLY_KINDS = [
+  { id: 'bleach', label: 'Bleach (plain, unscented)' },
+  { id: 'filter', label: 'Water filter or cartridge' },
+  { id: 'tablets', label: 'Purification tablets' },
+  { id: 'other', label: 'Something else' },
+];
+const BLEACH_ML_PER_GAL = 0.6;   // millilitres of 6% bleach to treat 1 gallon of clear water (8 drops)
+const supplyKindById = (id) => SUPPLY_KINDS.find((k) => k.id === id) || null;
+
+function cleanSupply(input) {
+  const name = str(input && input.name, 80);
+  if (!name) throw new Error('Name is required');
+  const kind = supplyKindById(input.kind) || SUPPLY_KINDS[0];
+  const qty = num(input.qty, NaN, 0, 1e6);
+  if (!Number.isFinite(qty)) throw new Error('How many is required');
+  const out = { name, kind: kind.id, qty: round(qty, 3) };
+  if (kind.id === 'bleach') {
+    const sizeOz = num(input.sizeOz, NaN, 0.1, 1e5);
+    if (!Number.isFinite(sizeOz)) throw new Error('Bottle size in ounces is required');
+    out.sizeOz = round(sizeOz, 2);
+    out.strengthPct = round(num(input.strengthPct, 6, 1, 15), 2);
+  } else {
+    const g = num(input.gallonsEach, NaN, 0.01, 1e9);
+    if (!Number.isFinite(g)) throw new Error('Gallons each one treats is required');
+    out.gallonsEach = round(g, 2);
+  }
+  out.expires = input.expires && isDate(String(input.expires)) ? String(input.expires) : '';
+  return out;
+}
+
+// gallons of clear water one unit can treat
+function supplyGallonsEach(s) {
+  if (s.kind === 'bleach') {
+    const mlPerGal = BLEACH_ML_PER_GAL * (6 / (s.strengthPct || 6));
+    return (s.sizeOz * 29.5735) / mlPerGal;
+  }
+  return s.gallonsEach || 0;
+}
+
 function cleanAnimal(input) {
   const kind = kindById(input && input.kind);
   if (!kind) throw new Error('Pick an animal');
@@ -176,6 +243,7 @@ function cleanAnimal(input) {
   out.feedMode = custom ? (input.feedMode === 'year' ? 'year' : 'day') : (input.feedMode === 'year' || input.feedMode === 'day' ? input.feedMode : kind.feedMode);
   out.pastureAcres = round(num(input.pastureAcres, 0, 0, 1e5), 2);   // acres they graze, 0 = none
   out.grazePct = Math.round(num(input.grazePct, kind.grazePct, 0, 100));
+  out.waterGal = round(num(input.waterGal, kind.waterGal || 0, 0, 1000), 3);   // gallons per animal per day
   if (custom) {
     const label = str(input.label, 40);
     if (!label) throw new Error('Name the animal');
@@ -189,7 +257,7 @@ function cleanAnimal(input) {
 const AGE_BY_TYPE = { adult: 30, teen: 15, child: 8, infant: 1, senior: 70 };
 
 function migrate(raw) {
-  const out = { v: 2, settings: clone(DEFAULTS), members: [], food: [], water: [], animals: [], plots: [], feed: [] };
+  const out = { v: 2, settings: clone(DEFAULTS), members: [], food: [], water: [], animals: [], plots: [], feed: [], fuel: [], supplies: [] };
   const old = raw.settings || {};
   const patch = {};
   if (old.groupName) patch.groupName = old.groupName;
@@ -244,13 +312,13 @@ function addMonthsStr(s, n) {
 function normalize(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.v !== 2) return migrate(raw);
-  const out = { v: 2, settings: cleanSettings(raw.settings, null), members: [], food: [], water: [], animals: [], plots: [], feed: [] };
+  const out = { v: 2, settings: cleanSettings(raw.settings, null), members: [], food: [], water: [], animals: [], plots: [], feed: [], fuel: [], supplies: [] };
   const keep = (coll, fn) => {
     for (const r of Array.isArray(raw[coll]) ? raw[coll] : []) {
       try { out[coll].push(Object.assign({ id: r.id || uid(), created: r.created, updated: r.updated }, fn(r))); } catch (e) { /* skip */ }
     }
   };
-  keep('members', cleanMember); keep('food', cleanFood); keep('water', cleanWater); keep('animals', cleanAnimal); keep('plots', cleanPlot); keep('feed', cleanFeed);
+  keep('members', cleanMember); keep('food', cleanFood); keep('water', cleanWater); keep('animals', cleanAnimal); keep('plots', cleanPlot); keep('feed', cleanFeed); keep('fuel', cleanFuel); keep('supplies', cleanSupply);
   return out;
 }
 
@@ -261,6 +329,8 @@ const COLL = {
   animals: { label: 'animals', max: 200, clean: cleanAnimal },
   plots: { label: 'garden bed', max: 200, clean: cleanPlot },
   feed: { label: 'feed', max: 500, clean: cleanFeed },
+  fuel: { label: 'fuel', max: 200, clean: cleanFuel },
+  supplies: { label: 'supply', max: 300, clean: cleanSupply },
 };
 
-module.exports = { uid, DEFAULTS, COLL, cleanSettings, cleanMember, cleanFood, cleanWater, cleanAnimal, cleanPlot, cleanFeed, normalize, migrate, KINDS, WATER_USES, PLOT_TYPES };
+module.exports = { uid, DEFAULTS, COLL, cleanSettings, cleanMember, cleanFood, cleanWater, cleanAnimal, cleanPlot, cleanFeed, cleanFuel, cleanSupply, supplyGallonsEach, FUEL_KINDS, SUPPLY_KINDS, normalize, migrate, KINDS, WATER_USES, PLOT_TYPES };

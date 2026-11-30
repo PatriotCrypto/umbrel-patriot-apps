@@ -95,6 +95,7 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
 
 - Add your group (just a name and age), your food (straight from the Nutrition Facts label) and your water, labeled Drinking, Cooking, Drinking and Cooking, or Non-Potable. Rain-fed tanks and pools get a cautious refill worked out from your local rainfall. The Console shows days of food and water, a tank for each kind of water, and how much more you need to reach your goal.
 - Homestead: save your location to see the best times to start seeds, plant and harvest, and add garden beds and animals to see how much of your group's food your homestead makes and how long your stored food lasts with it. Animal feed: add the feed you store and see how long it lasts for chickens, rabbits, cows and more, counting grazing in season and with none.
+- Water and usage: water can be Drinking, Cooking, Drinking and Cooking, or Non-Potable. Rally Point runs your water day by day with rain refill capped at each tank's size, your group's daily use, and animal and garden water. The Console shows what your group uses per day, week and month. Fuel tab tracks firewood, propane and gas. Water treatment tracks bleach, filters and tablets, and Info explains how to treat a rain tank for cooking and drinking.
 - Info: plain water treatment methods and common radio frequencies.
 - Four looks, backup and restore. Everything stays on your Umbrel.
 

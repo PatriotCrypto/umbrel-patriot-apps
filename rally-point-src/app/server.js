@@ -49,6 +49,8 @@ function createApp(opts) {
       animals: sum.animals,
       plots: sum.plots,
       feedItems: sum.feedItems,
+      fuel: sum.fuel,
+      supplies: sum.supplies,
       needs: { kcal: sum.needs.kcal, water: sum.needs.water, waterDrink: sum.needs.waterDrink, waterCook: sum.needs.waterCook, waterOther: sum.needs.waterOther, count: sum.needs.count },
       totals: sum.totals,
       calendar: crops.calendar(s.frost, year),
@@ -83,7 +85,7 @@ function createApp(opts) {
   // ---------------------------------------------------------------- reads
   app.get('/healthz', (req, res) => res.json({ ok: true, version: pkg.version }));
   app.get('/api/state', (req, res) => res.json(buildState()));
-  app.get('/api/meta', (req, res) => res.json({ kinds: animals.KINDS, water: info.WATER, radio: info.RADIO, plotTypes: D.PLOT_TYPES, feedGroups: animals.FEED_GROUPS }));
+  app.get('/api/meta', (req, res) => res.json({ kinds: animals.KINDS, water: info.WATER, radio: info.RADIO, plotTypes: D.PLOT_TYPES, feedGroups: animals.FEED_GROUPS, fuelKinds: D.FUEL_KINDS, supplyKinds: D.SUPPLY_KINDS }));
 
   // ---------------------------------------------------------------- settings and location
   app.put('/api/settings', (req, res) => {
@@ -166,7 +168,7 @@ function createApp(opts) {
 
   // +/- buttons on food and water rows
   app.post('/api/c/:coll/:id/adjust', (req, res) => {
-    if (req.params.coll !== 'food' && req.params.coll !== 'water' && req.params.coll !== 'feed') return bad(res, 'Not adjustable', 404);
+    if (req.params.coll !== 'food' && req.params.coll !== 'water' && req.params.coll !== 'feed' && req.params.coll !== 'supplies') return bad(res, 'Not adjustable', 404);
     const rec = store.find(req.params.coll, req.params.id);
     if (!rec) return bad(res, 'Not found', 404);
     const delta = parseFloat(req.body && req.body.delta);
@@ -196,6 +198,7 @@ function createApp(opts) {
   app.get('/widgets/readiness', (req, res) => res.json(widgets.readinessWidget(summary(), store.data.settings)));
   app.get('/widgets/supplies', (req, res) => res.json(widgets.suppliesWidget(summary())));
   app.get('/widgets/water', (req, res) => res.json(widgets.waterWidget(summary())));
+  app.get('/widgets/fuel', (req, res) => res.json(widgets.fuelWidget(summary(), store.data.settings)));
   app.get('/widgets/feed', (req, res) => res.json(widgets.feedWidget(summary())));
   app.get('/widgets/homestead', (req, res) => res.json(widgets.homesteadWidget(summary(), store.data.settings)));
 

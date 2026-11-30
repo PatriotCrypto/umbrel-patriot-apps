@@ -3,6 +3,7 @@ import { h, $, clear, toast, closeTopModal, anyModal } from './ui.js';
 import { RP, loadState } from './core.js';
 import * as console_ from './v-console.js';
 import * as food from './v-food.js';
+import * as fuel from './v-fuel.js';
 import * as water from './v-water.js';
 import * as group from './v-group.js';
 import * as homestead from './v-homestead.js';
@@ -10,10 +11,10 @@ import * as info from './v-info.js';
 import * as settings from './v-settings.js';
 
 const VIEWS = [
-  ['console', 'Console', console_], ['food', 'Food', food], ['water', 'Water', water], ['group', 'Group', group],
+  ['console', 'Console', console_], ['food', 'Food', food], ['water', 'Water', water], ['fuel', 'Fuel', fuel], ['group', 'Group', group],
   ['homestead', 'Homestead', homestead], ['info', 'Info', info], ['settings', 'Settings', settings],
 ];
-const SKINS = ['bunker', 'nightred', 'homestead', 'blueprint'];
+const SKINS = ['glass', 'bunker', 'nightred', 'homestead', 'blueprint'];
 
 let cur = { view: 'console', sub: '' };
 let renderToken = 0;
@@ -81,7 +82,7 @@ RP.render = render; RP.go = go;
 
 // ---------------------------------------------------------------- look
 function cycleSkin() {
-  const now = document.documentElement.getAttribute('data-skin') || 'bunker';
+  const now = document.documentElement.getAttribute('data-skin') || 'glass';
   const next = SKINS[(SKINS.indexOf(now) + 1) % SKINS.length];
   document.documentElement.setAttribute('data-skin', next);
   try { localStorage.setItem('rp.skin', next); } catch (e) { /* ignore */ }
