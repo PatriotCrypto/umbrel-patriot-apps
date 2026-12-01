@@ -46,11 +46,15 @@
 <div class="card" id="planCard">
       <h3>How should the house be kept?</h3>
       <div class="plan2" id="planPick">
+        <button type="button" data-plan="single"><b>One temperature</b><span>Pick a number. Heating, cooling and everything else are handled for you.</span></button>
         <button type="button" data-plan="range"><b>Comfort range</b><span>Stay between a low and a high, all day, every day. Tap Away when nobody is home.</span></button>
         <button type="button" data-plan="schedule"><b>Weekly schedule</b><span>Different temperatures at different times of day.</span></button>
       </div>
       <div class="rangegrid" id="rangeEditor">
-        <div class="rangebox"><h4>Home</h4>
+        <div class="rangebox" id="oneBox"><h4>Home</h4>
+          <div class="rpair"><span class="lbl">Temperature</span><div class="mini"><button type="button" data-onepg="-1">−</button><b id="rg-one">--</b><button type="button" data-onepg="1">+</button></div></div>
+        </div>
+        <div class="rangebox" id="homeBox"><h4>Home</h4>
           <div class="rpair"><span class="lbl">Low (heat below)</span><div class="mini"><button type="button" data-rg="home.heat" data-d="-1">−</button><b id="rg-home-heat">--</b><button type="button" data-rg="home.heat" data-d="1">+</button></div></div>
           <div class="rpair"><span class="lbl">High (cool above)</span><div class="mini"><button type="button" data-rg="home.cool" data-d="-1">−</button><b id="rg-home-cool">--</b><button type="button" data-rg="home.cool" data-d="1">+</button></div></div>
         </div>

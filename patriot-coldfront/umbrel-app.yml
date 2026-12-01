@@ -2,7 +2,7 @@ manifestVersion: 1
 id: patriot-coldfront
 category: automation
 name: Cold Front
-version: "0.5.3"
+version: "0.6.0"
 tagline: Local thermostat control, schedules and insights
 description: >-
   Cold Front takes over a Z-Wave thermostat (built for the Honeywell T6 Pro Z-Wave) with no cloud and no accounts.
@@ -24,7 +24,7 @@ gallery: []
 path: ""
 defaultUsername: ""
 defaultPassword: ""
-releaseNotes: "Whole-home average temperature and humidity, and a Whole-home balance card on the Comfort page that suggests the best thermostat setting for the whole house (apply it once or let it adjust automatically)."
+releaseNotes: "One temperature: pick a single number and Cold Front heats or cools to it, with the mode, the low and high, and room balance handled in the background. The thermostat card now shows just that number. Comfort range and Weekly schedule are still available on the Comfort page."
 submitter: Patriot
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-coldfront/icon.svg

@@ -519,3 +519,17 @@ h1{text-shadow:0 2px 24px rgba(0,0,0,.18)}[data-theme=light] h1{text-shadow:none
 #balBody p{line-height:1.45;margin:0 0 12px}#balanceCard .check{margin-top:12px}
 [data-theme=light] .balgrid>div{background:rgba(255,255,255,.5)}
 @media(max-width:560px){.balgrid{grid-template-columns:1fr 1fr}.balgrid .hl{grid-column:span 2}}
+
+/* ---- 0.5.4 what the thermostat is actually set to */
+.setbox{margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05)}
+.setbox:empty{display:none}
+.setrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.setrow span{font-size:.92rem;color:var(--mute)}.setrow b{font-size:1.25rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.setbox p{margin:8px 0 0;font-size:.84rem;line-height:1.45;color:var(--mute)}
+.linkish{background:none;border:0;padding:0;font:inherit;color:var(--ink);text-decoration:underline;cursor:pointer}
+[data-theme=light] .setbox{background:rgba(255,255,255,.55)}
+
+/* ---- 0.6.0 one temperature */
+.plan2{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.stepper.onec .ov{font-size:2.2rem;min-width:2.6em;text-align:center;font-variant-numeric:tabular-nums}
+.rangebox[hidden]{display:none}

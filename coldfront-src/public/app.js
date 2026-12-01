@@ -7,6 +7,7 @@
   var curDay = 'mon';
   var DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   var LBL = { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' };
+  var pendOne = null, oneTimer = null; // one-temperature plan: the number being tapped, before it is saved
   var pending = null, pendSaving = false, pendTimer = null, range = 24, activeTab = 'dashboard', schedDirty = false, settingsLoaded = false;
   var INS = null, EVT = null;
   var FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Roboto, sans-serif';
@@ -89,8 +90,11 @@
     function pt(v, rr) { var a = (a0 + sweep * (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * Math.PI / 180; return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; }
     function arc(v1, v2, col, w) { var s = pt(v1, r), e = pt(v2, r), large = (v2 - v1) / (hi - lo) * sweep > 180 ? 1 : 0; return '<path d="M' + s[0].toFixed(1) + ' ' + s[1].toFixed(1) + 'A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + e[0].toFixed(1) + ' ' + e[1].toFixed(1) + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round"/>'; }
     var h = arc(lo, hi, COL.dialTrack, 14);
-    if (p && p.heat < p.cool) h += arc(p.heat, p.cool, COL.dialBand, 14);
-    if (p) { var m1 = pt(p.heat, r), m2 = pt(p.cool, r); h += '<circle cx="' + m1[0].toFixed(1) + '" cy="' + m1[1].toFixed(1) + '" r="11" fill="' + COL.heat + '" stroke="#fff" stroke-width="3"/><circle cx="' + m2[0].toFixed(1) + '" cy="' + m2[1].toFixed(1) + '" r="11" fill="' + COL.cool + '" stroke="#fff" stroke-width="3"/>'; }
+    var one = S.single && !PEND.mode ? S.single : (PEND.mode && (PEND.mode.v === 'heat' || PEND.mode.v === 'cool') ? PEND.mode.v : null); // Heat or Cool only: one marker, not a range
+    var solo = onePlan() && !S.away && !(S.desired && S.desired.source === 'hold');
+    if (solo) { var tgt = pendOne != null ? pendOne : S.settings.comfort.target, mt = pt(tgt, r); h += '<circle cx="' + mt[0].toFixed(1) + '" cy="' + mt[1].toFixed(1) + '" r="12" fill="' + (S.side === 'cool' ? COL.cool : COL.heat) + '" stroke="#fff" stroke-width="3"/>'; p = null; }
+    if (p && p.heat < p.cool && !one) h += arc(p.heat, p.cool, COL.dialBand, 14);
+    if (p) { var m1 = pt(p.heat, r), m2 = pt(p.cool, r); h += (one === 'cool' ? '' : '<circle cx="' + m1[0].toFixed(1) + '" cy="' + m1[1].toFixed(1) + '" r="11" fill="' + COL.heat + '" stroke="#fff" stroke-width="3"/>') + (one === 'heat' ? '' : '<circle cx="' + m2[0].toFixed(1) + '" cy="' + m2[1].toFixed(1) + '" r="11" fill="' + COL.cool + '" stroke="#fff" stroke-width="3"/>'); }
     if (t && t.temp != null) { var c = pt(t.temp, r - 28); h += '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="5" fill="' + COL.ink + '"/>'; }
     var op = t ? ({ heating: 'Heating', cooling: 'Cooling', fan: 'Fan running', idle: 'Idle' }[t.opState] || '') : '';
     var opc = t && t.opState === 'heating' ? COL.heat : t && t.opState === 'cooling' ? COL.cool : COL.mute;
@@ -115,6 +119,7 @@
     if (h >= 30 && h <= 50) return { k: 'good', label: 'Good', c: HUMC.good, tip: 'Comfortable range (30 to 50%).' };
     return { k: 'fair', label: h < 30 ? 'A bit dry' : 'A bit humid', c: HUMC.fair, tip: 'Acceptable, but outside the ideal 30 to 50% range.' };
   }
+  function onePlan() { return !!(S && S.settings && S.settings.plan === 'single'); }
   function ranged() { return !S || !S.settings || S.settings.plan !== 'schedule'; }
   function saveRange() {
     clearTimeout(pendTimer);
@@ -148,11 +153,13 @@
       init: function (b) {
         b.innerHTML = '<div class="tstat"><div class="dial"></div><div class="tctl"><div class="status"></div><div class="stepgroup">' +
           '<div class="stepper heatc"><span class="lbl">Heat to</span><button data-step="heat" data-d="-1" aria-label="Heat down">−</button><b class="hv">--</b><button data-step="heat" data-d="1" aria-label="Heat up">+</button></div>' +
-          '<div class="stepper coolc"><span class="lbl">Cool to</span><button data-step="cool" data-d="-1" aria-label="Cool down">−</button><b class="cv">--</b><button data-step="cool" data-d="1" aria-label="Cool up">+</button></div></div>' +
+          '<div class="stepper coolc"><span class="lbl">Cool to</span><button data-step="cool" data-d="-1" aria-label="Cool down">−</button><b class="cv">--</b><button data-step="cool" data-d="1" aria-label="Cool up">+</button></div>' +
+          '<div class="stepper onec" hidden><span class="lbl">Set to</span><button data-one="-1" aria-label="Cooler">−</button><b class="ov">--</b><button data-one="1" aria-label="Warmer">+</button></div></div>' +
           '<div class="holdbar" hidden><span class="hbq">How long should this last?</span><button data-hold="next">Until next period</button><button data-hold="2">2 hours</button><button data-hold="8">8 hours</button><button data-hold="0">Until I cancel</button><button data-hold="x" class="hbx">Cancel</button></div>' +
           '<div class="savebar" hidden><span></span><button data-sv="x">Undo</button></div>' +
           '<div class="modewarn" hidden><span></span><button type="button">Switch to Auto</button></div>' +
           '<div class="homeline"></div>' +
+          '<div class="setbox"></div>' +
           '<div class="devline"></div>' +
           '<div class="holdinfo" hidden></div></div></div>';
         $$('[data-step]', b).forEach(function (btn) {
@@ -167,6 +174,18 @@
             clearTimeout(pendTimer);
             // range mode: just save the new low/high shortly after the last tap. Schedule mode: wait until you pick how long.
             if (ranged()) pendTimer = setTimeout(saveRange, 900);
+          };
+        });
+        $$('[data-one]', b).forEach(function (btn) {
+          btn.onclick = function () {
+            var lim = S.settings.limits, cur = pendOne != null ? pendOne : S.settings.comfort.target;
+            pendOne = Math.min(lim.coolMax, Math.max(lim.heatMin, cur + (+btn.dataset.one)));
+            updateWidgets();
+            clearTimeout(oneTimer);
+            oneTimer = setTimeout(function () {
+              var v = pendOne;
+              api('PUT', '/api/settings', { comfort: { target: v } }).then(function (r) { S.settings = r.settings; if (pendOne === v) pendOne = null; return refresh(); }).catch(function (e) { pendOne = null; toast(e.message); refresh(); });
+            }, 800);
           };
         });
         $$('[data-hold]', b).forEach(function (btn) { btn.onclick = function () { if (btn.dataset.hold === 'x') return cancelPending(); sendHold(btn.dataset.hold === '0' ? null : btn.dataset.hold); }; });
@@ -194,21 +213,58 @@
         $('.heatc', b).hidden = single === 'cool'; $('.coolc', b).hidden = single === 'heat';
         $('.heatc .lbl', b).textContent = rg && !single ? 'Low' : 'Heat to'; $('.coolc .lbl', b).textContent = rg && !single ? 'High' : 'Cool to';
         if (single && t && !S.away && d && d.source !== 'hold') $('.status', b).textContent = (single === 'heat' ? 'Heats the house to ' + p.heat : 'Cools the house to ' + p.cool) + '°';
+        // One temperature: one number, one sentence. The low/high, balance and mode are looked after in the background.
+        var solo = onePlan() && !!t, soloEdit = solo && !S.away && !(d && d.source === 'hold');
+        $('.onec', b).hidden = !soloEdit;
+        if (solo) {
+          $('.heatc', b).hidden = true; $('.coolc', b).hidden = true;
+          $('.stepgroup', b).classList.add('single');
+          var tgt = pendOne != null ? pendOne : S.settings.comfort.target;
+          $('.ov', b).textContent = tgt + '°';
+          $('.ov', b).style.color = S.side === 'cool' ? COL.cool : COL.heat;
+          var stx = t.opState === 'heating' ? 'Heating to ' + tgt + '°' : t.opState === 'cooling' ? 'Cooling to ' + tgt + '°' : 'Holding ' + tgt + '°';
+          if (S.away) stx = 'Away. Keeping the house between ' + S.away.heat + '° and ' + S.away.cool + '°' + (S.away.until ? ' until ' + fmtClock(S.away.until) : '') + '.';
+          else if (d && d.source === 'hold') stx = 'Changed at the thermostat';
+          $('.status', b).textContent = stx;
+        }
         $('.holdbar', b).hidden = !pending || rg;
         var sv = $('.savebar', b);
         sv.hidden = true; // range changes save quietly in the background
         $('span', sv).textContent = pendSaving ? 'Saving…' : 'Saving ' + (pending ? pending.heat + '–' + pending.cool + '°' : '') + ' for ' + (S.away ? 'Away' : 'Home') + '…';
         var mw = $('.modewarn', b), why = S.why;
-        mw.hidden = !why || !!pending;
+        mw.hidden = !why || !!pending || (solo && why.level !== 'warn');
         if (why) { mw.className = 'modewarn ' + why.level; $('span', mw).textContent = why.text; $('button', mw).hidden = why.fix !== 'auto' || !!PEND.mode; }
         var ML = { heat: 'Heat', cool: 'Cool', auto: 'Auto', off: 'Off', aux: 'Emergency heat' }, trim = (S.settings.comfort && S.settings.comfort.trim) || 0;
         var hs = S.house;
         $('.homeline', b).innerHTML = hs && hs.count > 1 && hs.temp != null ? 'Whole home <b>' + fmtT(hs.temp) + '°</b>' + (hs.humidity != null ? ' · <b style="color:' + humLevel(hs.humidity).c + '">' + Math.round(hs.humidity) + '%</b> humidity' : '') + ' <span>(' + hs.count + ' sensors)</span>' : '';
-        $('.devline', b).textContent = t ? 'Thermostat: ' + (ML[t.mode] || 'mode unknown') + ' · set ' + fmtT(t.heat) + '° / ' + fmtT(t.cool) + '°' + (rg && trim && !S.away ? ' (balance ' + (trim > 0 ? '+' : '') + trim + '°)' : '') + ' · heard ' + ago(Math.max(0, Math.round((S.now - t.lastSeen) / 60000))) : '';
+        // What the thermostat itself is set to, in plain words, and why if that is not the number you picked.
+        var sb = $('.setbox', b), deg = function (n) { return fmtT(n) + '°'; };
+        if (!t || t.heat == null || !p) sb.innerHTML = '';
+        else {
+          var showH = single !== 'cool', showC = single !== 'heat';
+          var actual = showH && showC ? deg(t.heat) + ' low, ' + deg(t.cool) + ' high' : deg(showH ? t.heat : t.cool);
+          var yours = showH && showC ? p.heat + '° to ' + p.cool + '°' : (showH ? p.heat : p.cool) + '°';
+          var dH = showH ? t.heat - p.heat : 0, dC = showC ? t.cool - p.cool : 0, same = Math.abs(dH) < 0.5 && Math.abs(dC) < 0.5;
+          var sentH = d ? d.heat : p.heat, sentC = d ? d.cool : p.cool;
+          var arrived = (!showH || Math.abs(t.heat - sentH) < 0.5) && (!showC || Math.abs(t.cool - sentC) < 0.5);
+          var why = '';
+          if (pending) why = '';
+          else if (!arrived && S.settings.enforce) why = 'Sending ' + (showH && showC ? sentH + '° and ' + sentC + '°' : (showH ? sentH : sentC) + '°') + ' to the thermostat now. It can take a minute to show here.';
+          else if (!same && S.away) why = '';
+          else if (!same && d && d.source === 'hold') why = 'A hold is in place, so it is not following your usual setting.';
+          else if (!same && rg && trim) why = 'You picked ' + yours + '. It is set ' + Math.abs(trim) + '° ' + (trim < 0 ? 'lower' : 'higher') + ' on purpose because your rooms run ' + (trim < 0 ? 'warmer' : 'cooler') + ' than the spot where the thermostat hangs (whole-home balance). <button type="button" class="linkish" data-baloff>Turn that off</button>';
+          else if (!same && d && d.adjust) why = 'You picked ' + yours + '. Room-aware mode has nudged it ' + Math.abs(d.adjust) + '°.';
+          else if (!same && !S.settings.enforce) why = 'Cold Front is set to observe only, so it is not changing the thermostat.';
+          sb.innerHTML = '<div class="setrow"><span>Thermostat is set to</span><b>' + actual + '</b></div>' + (why ? '<p>' + why + '</p>' : '');
+          var off = $('[data-baloff]', sb);
+          if (off) off.onclick = function () { off.disabled = true; api('PUT', '/api/settings', { comfort: { trim: 0, autoTrim: false } }).then(function (r) { S.settings = r.settings; toast('Balance adjustment turned off'); return refresh(); }).catch(function (e) { toast(e.message); }); };
+        }
+        if (solo) { sb.innerHTML = ''; $('.homeline', b).innerHTML = ''; }
+        $('.devline', b).textContent = solo ? '' : t ? (ML[t.mode] || 'Mode unknown') + ' mode · thermostat last heard ' + ago(Math.max(0, Math.round((S.now - t.lastSeen) / 60000))) : '';
         var hi = $('.holdinfo', b);
         if (S.hold && !pending) {
           hi.hidden = false;
-          hi.innerHTML = '<span>Hold ' + S.hold.heat + '/' + S.hold.cool + (S.hold.until ? ' until ' + esc(fmtClock(S.hold.until)) : ' until cancelled') + '</span><button class="btn">' + (ranged() ? 'Back to my range' : 'Resume schedule') + '</button>';
+          hi.innerHTML = '<span>Hold ' + S.hold.heat + '/' + S.hold.cool + (S.hold.until ? ' until ' + esc(fmtClock(S.hold.until)) : ' until cancelled') + '</span><button class="btn">' + (onePlan() ? 'Back to ' + S.settings.comfort.target + '°' : ranged() ? 'Back to my range' : 'Resume schedule') + '</button>';
           $('button', hi).onclick = function () { api('DELETE', '/api/hold').then(refresh).catch(function (e) { toast(e.message); }); };
         } else hi.hidden = true;
       }
@@ -452,14 +508,15 @@
     $('#balanceCard').hidden = !rg;
     if (!rg) return;
     var sg = function (n) { return (n > 0 ? '+' : '') + n + '°'; }, h = '';
+    var yr = function (add) { return S.settings.plan === 'single' ? (c.target + add) + '°' : (c.home.heat + add) + '–' + (c.home.cool + add) + '°'; };
     if (!a) h = '<p>Needs one or more room sensors reporting. Pair a sensor and this fills in.</p>';
     else {
       var want = a.learning ? tr : a.trim;
       h = '<div class="balgrid"><div><span class="kl">Thermostat reads</span><b>' + fmtT(a.thermoAvg) + '°</b><span class="ks">24 h average</span></div>' +
         '<div><span class="kl">Whole home</span><b>' + fmtT(a.houseAvg) + '°</b><span class="ks">' + (a.diff === 0 ? 'the same' : Math.abs(a.diff) + '° ' + (a.diff > 0 ? 'warmer' : 'cooler')) + '</span></div>' +
-        '<div class="hl"><span class="kl">Best thermostat setting</span><b>' + (c.home.heat + want) + '–' + (c.home.cool + want) + '°</b><span class="ks">for a ' + c.home.heat + '–' + c.home.cool + '° house</span></div></div>' +
+        '<div class="hl"><span class="kl">Best thermostat setting</span><b>' + yr(want) + '</b><span class="ks">for a ' + yr(0) + ' house</span></div></div>' +
         '<p>' + esc(a.text) + '</p>' +
-        '<div class="row gap wrap">' + (a.needed ? '<button class="btn primary" data-bal="' + a.trim + '">Use ' + (c.home.heat + a.trim) + '–' + (c.home.cool + a.trim) + '°</button>' : '') + (tr ? '<button class="btn" data-bal="0">Remove adjustment (' + sg(tr) + ')</button>' : '') + '</div>';
+        '<div class="row gap wrap">' + (a.needed ? '<button class="btn primary" data-bal="' + a.trim + '">Use ' + yr(a.trim) + '</button>' : '') + (tr ? '<button class="btn" data-bal="0">Remove adjustment (' + sg(tr) + ')</button>' : '') + '</div>';
     }
     $('#balBody').innerHTML = h;
     $('#balAuto').checked = !!c.autoTrim;
@@ -480,20 +537,31 @@
   var rgSave = null;
   function renderPlan() {
     if (!S || !S.settings) return;
-    var st = S.settings, rg = st.plan !== 'schedule', c = st.comfort;
-    $$('#planPick button').forEach(function (b) { b.classList.toggle('on', b.dataset.plan === (rg ? 'range' : 'schedule')); });
+    var st = S.settings, rg = st.plan !== 'schedule', one = st.plan === 'single', c = st.comfort;
+    $$('#planPick button').forEach(function (b) { b.classList.toggle('on', b.dataset.plan === st.plan); });
     $('#rangeEditor').hidden = !rg;
+    $('#homeBox').hidden = one; $('#oneBox').hidden = !one;
     $('#schedCard').hidden = rg; $('#wallCard').hidden = rg;
+    $('#rg-one').textContent = c.target + '°';
     $('#rg-home-heat').textContent = c.home.heat + '°'; $('#rg-home-cool').textContent = c.home.cool + '°';
     $('#rg-away-heat').textContent = c.away.heat + '°'; $('#rg-away-cool').textContent = c.away.cool + '°';
-    var tr = c.trim || 0;
-    $('#planHint').textContent = rg
-      ? (tr ? 'Room balance is on: the thermostat aims ' + Math.abs(tr) + '° ' + (tr > 0 ? 'higher' : 'lower') + ' than these numbers so the average room lands inside them (change it under Insights). ' : '') + 'Home: the heat comes on below ' + c.home.heat + '° and the AC above ' + c.home.cool + '°. Between the two nothing runs. Tap Away on the dashboard when nobody is home and it uses the Away range instead. Changes apply right away.'
+    $('#planHint').textContent = one
+      ? 'Pick one temperature. Cold Front heats or cools to it as needed, keeps the thermostat in the right mode, and uses the Away range when you tap Away. Changes apply right away.'
+      : rg ? 'Home: the heat comes on below ' + c.home.heat + '° and the AC above ' + c.home.cool + '°. Between the two nothing runs. Tap Away on the dashboard when nobody is home and it uses the Away range instead. Changes apply right away.'
       : 'Cold Front follows the weekly schedule below. A hold or Away overrides it.';
   }
+  $$('#oneBox [data-onepg]').forEach(function (b) {
+    b.onclick = function () {
+      var c = S.settings.comfort, lim = S.settings.limits;
+      c.target = Math.min(lim.coolMax, Math.max(lim.heatMin, c.target + (+b.dataset.onepg)));
+      renderPlan();
+      clearTimeout(rgSave);
+      rgSave = setTimeout(function () { api('PUT', '/api/settings', { comfort: { target: S.settings.comfort.target } }).then(function (r) { S.settings = r.settings; renderPlan(); return refresh(); }).catch(function (e) { toast(e.message); refresh(); }); }, 700);
+    };
+  });
   $$('#planPick button').forEach(function (b) {
     b.onclick = function () {
-      api('PUT', '/api/settings', { plan: b.dataset.plan }).then(function (r) { S.settings = r.settings; renderPlan(); toast(b.dataset.plan === 'range' ? 'Using your comfort range' : 'Using the weekly schedule'); return refresh(); }).catch(function (e) { toast(e.message); });
+      api('PUT', '/api/settings', { plan: b.dataset.plan }).then(function (r) { S.settings = r.settings; renderPlan(); toast(b.dataset.plan === 'single' ? 'Using one temperature' : b.dataset.plan === 'range' ? 'Using your comfort range' : 'Using the weekly schedule'); renderBalance(); return refresh(); }).catch(function (e) { toast(e.message); });
     };
   });
   $$('#rangeEditor [data-rg]').forEach(function (b) {
@@ -794,7 +862,7 @@
     k += tile('Humidity', n.humidity != null ? Math.round(n.humidity) + '%' : '--', (L ? esc(L.label) : '') + ' · at the thermostat', L ? L.c : null);
     if (hh != null) k += tile('House humidity', Math.round(hh) + '%', (LH ? esc(LH.label) + ' · ' : '') + 'average of ' + S.house.humCount + ' sensors', LH ? LH.c : null);
     k += tile('Equipment, 24 h', e.duty + '%', 'duty cycle · ' + hrs1(e.heatMin + e.coolMin) + ' · ' + e.cycles + (e.cycles === 1 ? ' cycle' : ' cycles'));
-    k += tile('In comfort, 24 h', d.comfortPct != null && d.band ? d.comfortPct + '%' : '--', d.band ? 'between ' + d.band.lo + '° and ' + d.band.hi + '°' + (d.houseComfortPct != null && h.data.rooms ? ' · house ' + d.houseComfortPct + '%' : '') : 'schedule mode', d.comfortPct != null && d.band ? (d.comfortPct >= 80 ? HUMC.good : d.comfortPct >= 50 ? HUMC.fair : HUMC.bad) : null);
+    k += tile('In comfort, 24 h', d.comfortPct != null && d.band ? d.comfortPct + '%' : '--', d.band ? (onePlan() ? 'within 1.5° of ' + S.settings.comfort.target + '°' : 'between ' + d.band.lo + '° and ' + d.band.hi + '°') + (d.houseComfortPct != null && h.data.rooms ? ' · house ' + d.houseComfortPct + '%' : '') : 'schedule mode', d.comfortPct != null && d.band ? (d.comfortPct >= 80 ? HUMC.good : d.comfortPct >= 50 ? HUMC.fair : HUMC.bad) : null);
     var w = WX && WX.data && WX.data.now;
     if (w && w.temp != null) k += tile('Outside', Math.round(w.temp) + '°', n.thermostat != null ? (Math.round(n.thermostat - w.temp) >= 0 ? '+' : '') + Math.round(n.thermostat - w.temp) + '° inside vs out' : esc(w.label || ''));
     $('#kpis').innerHTML = k;
@@ -807,7 +875,7 @@
           (a.needed ? '<button class="btn primary" data-trim="' + a.trim + '">Apply</button>' : '<button class="btn" data-trim="0">Remove</button>') + '</div>' : '')
       : '<div class="adv-l"><span class="kl">Balance advisor</span><p>Once a room sensor has been reporting for a few hours, this compares the rooms to the thermostat and offers one adjustment that keeps the whole house inside your range. More sensors make it sharper.</p></div>';
     $$('#advisor [data-trim]').forEach(function (ap) {
-      ap.onclick = function () { ap.disabled = true; var v = +ap.dataset.trim; api('PUT', '/api/settings', { comfort: { trim: v } }).then(function (r) { S.settings = r.settings; toast(v ? 'Balance adjustment ' + sg(v) + ' applied. Your range stays ' + hm.heat + '–' + hm.cool + '°.' : 'Balance adjustment removed'); return refresh(); }).then(loadInsights).catch(function (er) { toast(er.message); ap.disabled = false; }); };
+      ap.onclick = function () { ap.disabled = true; var v = +ap.dataset.trim; api('PUT', '/api/settings', { comfort: { trim: v } }).then(function (r) { S.settings = r.settings; toast(v ? 'Balance adjustment ' + sg(v) + ' applied. Your own setting does not change.' : 'Balance adjustment removed'); return refresh(); }).then(loadInsights).catch(function (er) { toast(er.message); ap.disabled = false; }); };
     });
 
     var stats = {}; (ins.rooms || []).forEach(function (r) { stats[r.id] = r; });

@@ -309,3 +309,27 @@ test('automatic whole-home balance applies the advisor suggestion and logs it', 
   assert.equal(after.needed, false);
   t.close();
 });
+
+test('one temperature is the default plan, saves and validates; an old Home range is converted once', async () => {
+  const t = await boot();
+  let s = (await (await t.j('/api/state')).json());
+  assert.equal(s.settings.plan, 'single');
+  assert.equal(s.settings.comfort.target, 70);
+  s = (await (await t.j('/api/settings', 'PUT', { comfort: { target: 69 } })).json()).settings;
+  assert.equal(s.comfort.target, 69);
+  assert.equal((await t.j('/api/settings', 'PUT', { comfort: { target: 120 } })).status, 400);
+  t.close();
+  // migration
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { Store } = require('../lib/store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-mig-'));
+  const st = new Store(dir); st.load();
+  const raw = JSON.parse(JSON.stringify(st.data));
+  raw.settings.plan = 'range'; raw.settings.modePref = 'heat'; raw.settings.comfort = { home: { heat: 69, cool: 76 }, away: { heat: 60, cool: 82 }, trim: -1, autoTrim: true };
+  fs.writeFileSync(st.file, JSON.stringify(raw));
+  const st2 = new Store(dir); st2.load();
+  assert.equal(st2.data.settings.plan, 'single');
+  assert.equal(st2.data.settings.comfort.target, 69);
+  assert.equal(st2.data.settings.comfort.trim, -1);
+  assert.equal(st2.data.settings.modePref, null);
+});

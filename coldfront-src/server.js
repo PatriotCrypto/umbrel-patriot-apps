@@ -178,7 +178,7 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
   app.get('/api/weather', async (req, res) => {
     const w = store.data.settings.weather;
     if (!w || w.lat == null) return res.json({ configured: false });
-    try { res.json({ configured: true, ...(await weather.get(w)) }); } catch (e) { res.json({ configured: true, error: e.message }); }
+    try { const r = await weather.get(w); if (r?.now?.temp != null) engine.outdoor = { temp: r.now.temp, at: now() }; res.json({ configured: true, ...r }); } catch (e) { res.json({ configured: true, error: e.message }); }
   });
   app.get('/api/weather/search', async (req, res) => {
     try { res.json({ results: await weather.search(req.query.q) }); } catch (e) { bad(res, e.message, 502); }
@@ -205,13 +205,15 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
     if (b.enforce !== undefined) s.enforce = !!b.enforce;
     if (b.keepAuto !== undefined) { s.keepAuto = !!b.keepAuto; engine.resetModeCare(); }
     if (b.plan !== undefined) {
-      if (!['range', 'schedule'].includes(b.plan)) return bad(res, 'plan must be range or schedule');
+      if (!['single', 'range', 'schedule'].includes(b.plan)) return bad(res, 'plan must be single, range or schedule');
       s.plan = b.plan;
       engine._userChanged();
     }
     if (b.comfort) {
       const out = { home: { ...s.comfort.home }, away: { ...s.comfort.away }, trim: Number(s.comfort.trim) || 0 };
       if (b.comfort.trim !== undefined) { const tr = num(b.comfort.trim); if (tr == null || Number.isNaN(tr) || Math.abs(tr) > 3) return bad(res, 'balance trim must be between -3 and 3'); out.trim = Math.round(tr); }
+      out.target = Number(s.comfort.target) || 70;
+      if (b.comfort.target !== undefined) { const tg = num(b.comfort.target); if (tg == null || Number.isNaN(tg) || tg < s.limits.heatMin || tg > s.limits.coolMax) return bad(res, `temperature must be between ${s.limits.heatMin} and ${s.limits.coolMax}`); out.target = Math.round(tg); }
       out.autoTrim = b.comfort.autoTrim !== undefined ? !!b.comfort.autoTrim : !!s.comfort.autoTrim;
       for (const k of ['home', 'away']) {
         const c = b.comfort[k];
@@ -378,7 +380,15 @@ function createApp({ dataDir, zwaveUrl, now = () => Date.now(), simSpeed = 1, au
 
   function start() {
     useAdapter();
-    const loop = async () => { try { autoBalance(false); await engine.tick(); await notifier.evaluate(engine.state()); } catch (e) { console.error('tick failed:', e.message); } };
+    // The outdoor temperature (when a weather location is set) keeps one-temperature mode from cooling on a cold sunny day.
+    let wxAt = 0;
+    const feedOutdoor = () => {
+      const w = store.data.settings.weather;
+      if (!w || w.lat == null || now() - wxAt < 30 * 60000) return;
+      wxAt = now();
+      weather.get(w).then((r) => { if (r?.now?.temp != null) engine.outdoor = { temp: r.now.temp, at: now() }; }).catch(() => {});
+    };
+    const loop = async () => { try { feedOutdoor(); autoBalance(false); await engine.tick(); await notifier.evaluate(engine.state()); } catch (e) { console.error('tick failed:', e.message); } };
     loop();
     timer = setInterval(loop, 20000);
     timer.unref?.();

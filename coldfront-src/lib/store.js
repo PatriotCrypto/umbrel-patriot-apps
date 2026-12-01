@@ -17,8 +17,8 @@ const DEFAULTS = () => ({
     humidity: { min: 25, max: 60 },
     costPerHour: 0, // furnace running cost in dollars per hour, 0 = hide cost
     roomAware: { enabled: false, roomId: null, maxOffset: 3 }, // roomId may be 'avg' = the average of the thermostat and all included rooms
-    plan: 'range', // 'range' = keep the house between a Home low/high (Away has its own), 'schedule' = weekly periods
-    comfort: { home: { heat: 68, cool: 72 }, away: { heat: 62, cool: 80 }, trim: 0, autoTrim: false }, // trim: degrees added to the Home setpoints sent to the thermostat (room balance)
+    plan: 'single', // 'single' = one temperature, 'range' = keep the house between a Home low/high, 'schedule' = weekly periods. Away has its own range in all three
+    comfort: { target: 70, home: { heat: 68, cool: 72 }, away: { heat: 62, cool: 80 }, trim: 0, autoTrim: false }, // trim: degrees added to the Home setpoints sent to the thermostat (room balance)
     keepAuto: true, // a low/high range only works in the thermostat's Auto mode, so put it back if it drifts to Heat or Cool
     modePref: null, // 'heat' / 'cool' / 'off' picked in the app = single-temperature mode; 'auto' or null = Cold Front looks after the mode
     pin: '', // the thermostat's screen-lock code, kept here only so it is not forgotten
@@ -60,6 +60,15 @@ class Store {
       this.data = merge(DEFAULTS(), raw);
       if (raw.schedule) this.data.schedule = raw.schedule;
       if (!raw.settings || raw.settings.plan === undefined) this._migratePlan(raw);
+      // 0.6.0: a Home range becomes one temperature (asked for: one number, the rest handled in the background)
+      const rs = raw.settings;
+      if (rs && rs.comfort && rs.comfort.target === undefined && this.data.settings.plan === 'range') {
+        const h = this.data.settings.comfort.home, pref = rs.modePref;
+        this.data.settings.comfort.target = pref === 'cool' ? h.cool : pref === 'heat' ? h.heat : Math.round((h.heat + h.cool) / 2);
+        this.data.side = pref === 'cool' ? 'cool' : 'heat';
+        this.data.settings.plan = 'single';
+        if (pref === 'heat' || pref === 'cool') this.data.settings.modePref = null; // the mode is looked after automatically again
+      }
     } catch (e) { if (e.code !== 'ENOENT') console.error('coldfront.json unreadable, starting fresh:', e.message); }
     try {
       const h = JSON.parse(fs.readFileSync(this.histFile, 'utf8'));

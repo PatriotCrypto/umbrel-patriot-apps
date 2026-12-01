@@ -57,11 +57,40 @@ class Engine {
 
   get ranged() { return this.settings.plan !== 'schedule'; }
 
+  get onePlan() { return this.settings.plan === 'single'; }
+
+  /**
+   * The Home low and high before any balance trim. With one temperature there is still a low and a high underneath, because the
+   * thermostat needs both: the side in use sits on your number and the other side stands guard one gap away.
+   */
+  homePair() {
+    const c = this.settings.comfort;
+    if (!this.onePlan) return { heat: c.home.heat, cool: c.home.cool };
+    const T = Number(c.target) || 70, gap = this.settings.limits.minGap || 3;
+    const um = this.userMode, side = this.store.data.side || 'heat';
+    return um === 'cool' || (um !== 'heat' && side === 'cool') ? { heat: T - gap, cool: T } : { heat: T, cool: T + gap };
+  }
+
+  /** One temperature: decide whether your number is the heating or the cooling setpoint right now. Slow to change on purpose. */
+  _side(t, nowMs) {
+    if (!this.onePlan || t.temp == null) return;
+    const c = this.settings.comfort, T = (Number(c.target) || 70) + (Number(c.trim) || 0);
+    const out = this.outdoor && nowMs - this.outdoor.at < 3 * 3600000 ? this.outdoor.temp : null;
+    const was = this.store.data.side;
+    let side = was || (t.temp >= T + 1 && (out == null || out >= 60) ? 'cool' : 'heat');
+    if (side === 'heat' && t.temp >= T + 2 && (out == null || out >= 60)) side = 'cool'; // not on a cold day: sun through the windows is not a reason to run the AC
+    else if (side === 'cool' && t.temp <= T - 2 && (out == null || out <= 72)) side = 'heat';
+    if (out != null && out < 45) side = 'heat';
+    if (out != null && out > 85) side = 'cool';
+    if (side !== was) { this.store.data.side = side; this.store.touch(); if (was) this.log('mode', `Now ${side === 'heat' ? 'heating' : 'cooling'} to your temperature (the house reads ${t.temp}°${out != null ? `, ${Math.round(out)}° outside` : ''})`); }
+  }
+
   /** The base plan: the weekly schedule, or in range mode one flat Home period every day. */
   _plan() {
     if (!this.ranged) return this.store.data.schedule;
     const c = this.settings.comfort, trim = Math.max(-3, Math.min(3, Number(c.trim) || 0));
-    const h = { heat: c.home.heat + trim, cool: c.home.cool + trim }; // trim = room balance: aim the thermostat a little off so the rooms land in the range
+    const base = this.homePair();
+    const h = { heat: base.heat + trim, cool: base.cool + trim }; // trim = room balance: aim the thermostat a little off so the rooms land in the range
     const days = {};
     for (const d of ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) days[d] = [{ id: `${d}0`, name: 'Home', time: '00:00', heat: h.heat, cool: h.cool }];
     return { days };
@@ -142,6 +171,7 @@ class Engine {
 
     this._track(t, snap, nowMs);
     this._expireHold(nowMs);
+    this._side(t, nowMs);
 
     const d = this.desired(snap);
     this.last.desired = d;
@@ -265,8 +295,8 @@ class Engine {
     }
     if (this.userMode && this.userMode === t.mode && t.mode !== side) return null; // single-temperature mode: the other side is off on purpose
     const cool = side === 'cool';
-    const limit = cool ? `${d.cool}° high` : `${d.heat}° low`;
-    const where = `${t.temp}° is ${cool ? 'above' : 'below'} your ${limit}`;
+    const limit = this.userMode ? `${cool ? d.cool : d.heat}° setting` : cool ? `${d.cool}° high` : `${d.heat}° low`;
+    const where = `${t.temp}° is ${cool ? 'above' : 'below'} the ${limit}`;
     if (t.opState === (cool ? 'cooling' : 'heating')) return { level: 'ok', text: `${cool ? 'Cooling' : 'Heating'} now: ${where}.` };
     if (t.opDetail === (cool ? 'pending-cool' : 'pending-heat')) return { level: 'info', text: `${where}. The thermostat is waiting a few minutes to protect the ${cool ? 'AC compressor' : 'equipment'}, then it starts.` };
     const dev = cool ? t.cool : t.heat, want = cool ? d.cool : d.heat;
@@ -379,6 +409,7 @@ class Engine {
       why: this.explain(snap?.thermostat, d, nowMs),
       house: this.houseStats(snap, nowMs),
       assist: this.assist ? this.assist.kind : null,
+      side: this.onePlan ? (this.userMode === 'cool' ? 'cool' : this.userMode === 'heat' ? 'heat' : s.side || 'heat') : null,
       single: this.userMode && snap?.thermostat && snap.thermostat.mode === this.userMode && this.userMode !== 'off' ? this.userMode : null,
       alerts: this.alerts(snap, nowMs),
     };

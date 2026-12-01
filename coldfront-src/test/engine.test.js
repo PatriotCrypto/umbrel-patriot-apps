@@ -375,3 +375,47 @@ test('whole-home average covers the thermostat and included rooms, temperature a
   store.data.rooms[4] = { include: false };
   assert.deepEqual(engine.houseStats(adapter.snapshot(), clock.now()), { temp: 76, humidity: 42, count: 3, humCount: 3 });
 });
+
+const ONE = { plan: 'single', keepAuto: false, comfort: { target: 70, home: { heat: 68, cool: 72 }, away: { heat: 62, cool: 80 }, trim: 0 } };
+
+test('one temperature: your number is the heating setpoint, with cooling standing guard a gap above', async () => {
+  const { engine, adapter } = setup(ONE);
+  adapter.th.temp = 69;
+  await engine.tick();
+  assert.deepEqual(adapter.writes, [{ heat: 70, cool: 73 }]);
+  assert.equal(engine.state().side, 'heat');
+});
+
+test('one temperature: a warm house flips it to cooling to your number, and a cold one flips it back', async () => {
+  const { engine, adapter, clock, store } = setup(ONE);
+  adapter.th.temp = 69; await engine.tick();
+  adapter.th.temp = 71.5; clock.advance(5 * 60000); await engine.tick();
+  assert.equal(store.data.side, 'heat'); // a degree and a half over is not enough
+  adapter.th.temp = 72.2; clock.advance(5 * 60000); await engine.tick();
+  assert.equal(store.data.side, 'cool');
+  assert.deepEqual(adapter.writes.at(-1), { heat: 67, cool: 70 });
+  adapter.th.temp = 68.5; clock.advance(5 * 60000); await engine.tick();
+  assert.equal(store.data.side, 'cool');
+  adapter.th.temp = 67.9; clock.advance(5 * 60000); await engine.tick();
+  assert.equal(store.data.side, 'heat');
+  assert.deepEqual(adapter.writes.at(-1), { heat: 70, cool: 73 });
+});
+
+test('one temperature: no cooling on a cold day even if the sun warms the house, and always cooling in a heat wave', async () => {
+  const { engine, adapter, clock, store } = setup(ONE);
+  adapter.th.temp = 69; await engine.tick();
+  engine.outdoor = { temp: 38, at: clock.now() };
+  adapter.th.temp = 72.5; clock.advance(5 * 60000); await engine.tick();
+  assert.equal(store.data.side, 'heat');
+  engine.outdoor = { temp: 91, at: clock.now() };
+  adapter.th.temp = 70; clock.advance(5 * 60000); await engine.tick();
+  assert.equal(store.data.side, 'cool');
+});
+
+test('one temperature: balance trim and Away still apply in the background', async () => {
+  const { engine, adapter, clock } = setup({ ...ONE, comfort: { ...ONE.comfort, trim: -1 } });
+  adapter.th.temp = 68; await engine.tick();
+  assert.deepEqual(adapter.writes.at(-1), { heat: 69, cool: 72 });
+  engine.setAway({ on: true }); clock.advance(2 * 60000); await engine.tick();
+  assert.deepEqual(adapter.writes.at(-1), { heat: 62, cool: 80 });
+});

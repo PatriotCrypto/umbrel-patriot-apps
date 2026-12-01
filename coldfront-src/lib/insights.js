@@ -122,8 +122,11 @@ function houseView({ day, rooms, names, skip, settings, snap, now, history }) {
   }
   const avg24 = r1(avg(houseSeries));
   const thermo24 = r1(avg(thermoSeries));
-  const home = settings.comfort?.home || { heat: 68, cool: 72 };
-  const lo = settings.plan === 'schedule' ? null : home.heat, hi = settings.plan === 'schedule' ? null : home.cool;
+  const one = settings.plan === 'single', tg = Number(settings.comfort?.target) || 70;
+  const home = one ? { heat: tg, cool: tg } : settings.comfort?.home || { heat: 68, cool: 72 };
+  const yours = one ? `${tg}° setting` : `${home.heat}-${home.cool}° range`; // how to refer to what the person picked
+  const pairText = (a, b) => (one ? `${a}°` : `${a}-${b}°`);
+  const lo = settings.plan === 'schedule' ? null : one ? tg - 1.5 : home.heat, hi = settings.plan === 'schedule' ? null : one ? tg + 1.5 : home.cool;
   const inBand = (v) => lo == null || (v >= lo - 0.5 && v <= hi + 0.5);
   const comfortPct = thermoSeries.length ? Math.round((thermoSeries.filter(inBand).length / thermoSeries.length) * 100) : null;
   const houseComfortPct = houseSeries.length ? Math.round((houseSeries.filter(inBand).length / houseSeries.length) * 100) : null;
@@ -154,11 +157,11 @@ function houseView({ day, rooms, names, skip, settings, snap, now, history }) {
     const feel = { heat: r1(home.heat + trimNow + diff), cool: r1(home.cool + trimNow + diff) }; // what the average room gets today
     let text;
     if (!enough) text = `Still learning: the rooms need about six hours of readings before a suggestion is worth trusting. So far the house averages ${avg24}° against ${thermo24}° at the thermostat.`;
-    else if (Math.abs(diff) < 0.5) text = `The house average (${avg24}°) matches the thermostat (${thermo24}°). No adjustment needed: your ${home.heat}-${home.cool}° range is what the rooms actually get.`;
+    else if (Math.abs(diff) < 0.5) text = `The house average (${avg24}°) matches the thermostat (${thermo24}°). No adjustment needed: your ${yours} is what the rooms actually get.`;
     else {
       text = `Over the last day the rooms averaged ${Math.abs(diff)}° ${diff > 0 ? 'warmer' : 'cooler'} than the thermostat reads (${avg24}° against ${thermo24}°).`;
       if (trim === trimNow) text += ` The balance adjustment of ${trim > 0 ? '+' : ''}${trim}° already covers that.`;
-      else text += ` Right now your ${home.heat}-${home.cool}° range feels like about ${feel.heat}-${feel.cool}° in the average room. A balance adjustment of ${trim > 0 ? '+' : ''}${trim}° fixes that: you keep ${home.heat}-${home.cool}° as your range and the thermostat aims ${Math.abs(trim)}° ${trim > 0 ? 'higher' : 'lower'} to deliver it.`;
+      else text += ` Right now your ${yours} feels like about ${pairText(feel.heat, feel.cool)} in the average room. A balance adjustment of ${trim > 0 ? '+' : ''}${trim}° fixes that: you keep your ${yours} and the thermostat aims ${Math.abs(trim)}° ${trim > 0 ? 'higher' : 'lower'} to deliver it.`;
     }
     if (roomCount < 3 && enough) text += ` Based on ${roomCount} room sensor${roomCount === 1 ? '' : 's'}; it gets more accurate as you add more.`;
     advice = { diff, houseAvg: avg24, thermoAvg: thermo24, mid, trim, trimNow, needed: enough && trim !== trimNow, learning: !enough, rooms: roomCount, feel, text };
