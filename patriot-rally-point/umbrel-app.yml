@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-rally-point
 category: files
 name: Rally Point
-version: "0.8.0"
+version: "0.8.1"
 tagline: Food, water and homestead tracker for your group
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-rally-point/icon.svg
 description: >-
@@ -32,12 +32,12 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  Water math is rebuilt. Rally Point now runs your water day by day for a year: your group's daily drinking and cooking, rain refill that can never exceed a tank's size (a 400 gallon barrel holds 400), and animal and garden water in your non-potable use. The Console has one Drinking and Cooking gauge, a Non-Potable gauge, and a new What your group uses table showing food, water, feed and fuel per day, week and month. New Fuel tab tracks firewood, propane and gasoline and how many days each lasts. New Water treatment panel tracks bleach, filters and tablets and how many gallons they can treat, and the Info tab has step by step instructions for making a rain tank safe to cook with and drink. Animals now have a water per day setting and Settings has garden water. New Liquid Glass look, now the default.
+  Fixes the home-screen widgets. Water math is rebuilt. Rally Point now runs your water day by day for a year: your group's daily drinking and cooking, rain refill that can never exceed a tank's size (a 400 gallon barrel holds 400), and animal and garden water in your non-potable use. The Console has one Drinking and Cooking gauge, a Non-Potable gauge, and a new What your group uses table showing food, water, feed and fuel per day, week and month. New Fuel tab tracks firewood, propane and gasoline and how many days each lasts. New Water treatment panel tracks bleach, filters and tablets and how many gallons they can treat, and the Info tab has step by step instructions for making a rain tank safe to cook with and drink. Animals now have a water per day setting and Settings has garden water. New Liquid Glass look, now the default.
 widgets:
   - id: readiness
     type: text-with-progress
     refresh: 5m
-    endpoint: /widgets/readiness
+    endpoint: "web:3967/widgets/readiness"
     example:
       type: text-with-progress
       link: ""
@@ -48,7 +48,7 @@ widgets:
   - id: supplies
     type: four-stats
     refresh: 5m
-    endpoint: /widgets/supplies
+    endpoint: "web:3967/widgets/supplies"
     example:
       type: four-stats
       link: ""
@@ -68,7 +68,7 @@ widgets:
   - id: water
     type: four-stats
     refresh: 5m
-    endpoint: /widgets/water
+    endpoint: "web:3967/widgets/water"
     example:
       type: four-stats
       link: ""
@@ -88,7 +88,7 @@ widgets:
   - id: homestead
     type: text-with-progress
     refresh: 5m
-    endpoint: /widgets/homestead
+    endpoint: "web:3967/widgets/homestead"
     example:
       type: text-with-progress
       link: ""
@@ -99,7 +99,7 @@ widgets:
   - id: feed
     type: text-with-progress
     refresh: 5m
-    endpoint: /widgets/feed
+    endpoint: "web:3967/widgets/feed"
     example:
       type: text-with-progress
       link: ""
@@ -110,7 +110,7 @@ widgets:
   - id: fuel
     type: text-with-progress
     refresh: 5m
-    endpoint: /widgets/fuel
+    endpoint: "web:3967/widgets/fuel"
     example:
       type: text-with-progress
       link: ""
