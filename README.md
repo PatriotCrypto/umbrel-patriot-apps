@@ -2,7 +2,7 @@
 
 # Patriot Apps
 
-**Sixteen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
+**Fifteen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
 
 Everything you put in these apps stays on your own server.
 
@@ -51,7 +51,6 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
     <td align="center"><a href="#cold-front"><img src="patriot-coldfront/icon.svg" width="84" alt="Cold Front"><br><b>Cold Front</b></a><br><sub>Local thermostat control</sub></td>
     <td align="center"><a href="#constellation"><img src="constellation-src/app/public/icon.svg" width="84" alt="Constellation"><br><b>Constellation</b></a><br><sub>Your network in 3D</sub></td>
     <td align="center"><a href="#studio-notebook"><img src="patriot-studio-notebook/icon.svg" width="84" alt="Studio Notebook"><br><b>Studio Notebook</b></a><br><sub>Songwriting and word tools</sub></td>
-    <td align="center"><a href="#iron-front"><img src="patriot-ironfront/icon.svg" width="84" alt="Iron Front"><br><b>Iron Front</b></a><br><sub>Strength training log</sub></td>
   </tr>
 </table>
 
@@ -254,24 +253,6 @@ You need a USB DVD drive and a free MakeMKV beta key (the app gets it for you fr
 - Four looks (Studio, Analog, Legal Pad, Midnight) and a hidden surprise.
 
 *An independent hobby project, not affiliated with MasterWriter, Suno, DistroKid, Spotify, Apple or Umbrel.* · [Details](studio-notebook-src/README.md)
-
----
-
-## Health and fitness
-
-### Iron Front
-<img src="patriot-ironfront/icon.svg" width="96" align="right" alt="Iron Front icon">
-
-**Strength training that sets your weights for you.** No schedule, no ads, no meal plans: just what to do, how many, and how heavy.
-
-- Session-based, not calendar-based. It suggests what is next (Push, Pull, Legs, Arms, Core, Cardio or Full body) and builds it from the equipment you own.
-- Suggests starting weights from your body weight, then moves reps and weights up, holds, or backs off after every session.
-- One-tap set logging with rest timers, hold timers and round timers for a heavy bag or rower.
-- Body measurements, a daily protein target with supplement check-offs, personal bests and estimated maxes.
-- Strength, Muscle, Stamina and Discipline stat bars, levels, weekly streaks and achievements.
-- Built for the phone. Four looks (Vice, Chalk, Iron, Night shift), an Umbrel home-screen widget and a hidden surprise.
-
-*General fitness guidance, not medical advice.* · [Details](ironfront-src/README.md)
 
 ---
 
