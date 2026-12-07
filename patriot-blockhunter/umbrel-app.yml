@@ -1,0 +1,27 @@
+manifestVersion: 1
+id: patriot-blockhunter
+category: bitcoin
+name: Block Hunter
+version: "0.1.0"
+tagline: A private dashboard for your solo Bitcoin mining pool
+icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-blockhunter/icon.svg
+description: >-
+  Block Hunter watches a Public Pool solo mining server and shows you everything that is happening on it: the pool's hashrate over the last day, week and month, every kind of miner connected, the best shares ever found, and the honest odds of finding a block.
+
+
+  Add the Bitcoin address your miners use and it lists each of your workers with its speed, best share and uptime, and shows your slice of the pool. If you turn on ntfy notifications it tells you when a block is found, when a miner goes quiet or comes back, when the pool's hashrate drops, when the pool sets a new best share, or when the pool stops answering.
+
+
+  It only reads the pool's public stats. It never touches keys, wallets or your node. It comes set to the Patriot Crypto Pool; point it at any Public Pool server in Settings.
+developer: PatriotCrypto
+website: https://github.com/PatriotCrypto/umbrel-patriot-apps
+repo: https://github.com/PatriotCrypto/umbrel-patriot-apps
+support: https://github.com/PatriotCrypto/umbrel-patriot-apps/issues
+port: 3991
+gallery: []
+path: ""
+dependencies: []
+releaseNotes: >-
+  First release. Pool hashrate with 24 hour, 7 day and 30 day charts, miners by type, best shares, blocks found, your own addresses and workers, the odds of finding a block, optional ntfy alerts, and four looks.
+submitter: PatriotCrypto
+submission: https://github.com/PatriotCrypto/umbrel-patriot-apps

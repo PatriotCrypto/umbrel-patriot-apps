@@ -1,0 +1,10 @@
+{
+  "name": "blockhunter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A private dashboard for your Public Pool solo Bitcoin mining pool.",
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=22" }
+}

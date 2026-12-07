@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Block Hunter">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#143061"/>
+      <stop offset="1" stop-color="#071126"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#f4f6fb" stroke-opacity=".92" stroke-width="6"/>
+  <g stroke="#e03a45" stroke-width="9" stroke-linecap="round">
+    <line x1="128" y1="26" x2="128" y2="62"/>
+    <line x1="128" y1="194" x2="128" y2="230"/>
+    <line x1="26" y1="128" x2="62" y2="128"/>
+    <line x1="194" y1="128" x2="230" y2="128"/>
+  </g>
+  <polygon points="128,84 166,106 128,128 90,106" fill="#ffc15a"/>
+  <polygon points="90,106 128,128 128,172 90,150" fill="#f7931a"/>
+  <polygon points="166,106 128,128 128,172 166,150" fill="#c4720b"/>
+</svg>

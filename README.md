@@ -2,7 +2,7 @@
 
 # Patriot Apps
 
-**Fifteen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
+**Sixteen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
 
 Everything you put in these apps stays on your own server.
 
@@ -51,6 +51,7 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
     <td align="center"><a href="#cold-front"><img src="patriot-coldfront/icon.svg" width="84" alt="Cold Front"><br><b>Cold Front</b></a><br><sub>Local thermostat control</sub></td>
     <td align="center"><a href="#constellation"><img src="constellation-src/app/public/icon.svg" width="84" alt="Constellation"><br><b>Constellation</b></a><br><sub>Your network in 3D</sub></td>
     <td align="center"><a href="#studio-notebook"><img src="patriot-studio-notebook/icon.svg" width="84" alt="Studio Notebook"><br><b>Studio Notebook</b></a><br><sub>Songwriting and word tools</sub></td>
+    <td align="center"><a href="#block-hunter"><img src="patriot-blockhunter/icon.svg" width="84" alt="Block Hunter"><br><b>Block Hunter</b></a><br><sub>Solo mining pool dashboard</sub></td>
   </tr>
 </table>
 
@@ -213,6 +214,25 @@ You need a Wingbits API key (station operators get a free Starter plan). Until y
 - Everything between the two stations is end-to-end encrypted on top of Tailscale's own encryption.
 
 Both of you need the Tailscale app on your Umbrels; the [README](uplink-src/README.md) shows two easy ways to set it up.
+
+---
+
+## Bitcoin and mining
+
+### Block Hunter
+<img src="patriot-blockhunter/icon.svg" width="96" align="right" alt="Block Hunter icon">
+
+**A private dashboard for your solo Bitcoin mining pool.** Block Hunter watches a Public Pool server and shows what is going on: how fast the pool is, who is mining, how your own miners are doing, and the honest odds of finding a block.
+
+- Pool hashrate with 24 hour, 7 day and 30 day charts that Block Hunter keeps itself, plus miners by type, the best shares ever and any blocks found.
+- Add your mining address and see each of your workers with its speed, best share and uptime. A miner that goes quiet turns red.
+- The hunt: expected time to a block, the chance in a day and in a year, and how close the best share ever came.
+- Optional ntfy alerts: a block is found, a miner goes quiet or comes back, hashrate drops, a new best share, or the pool stops answering.
+- Four looks (Liberty, Satoshi, Terminal, Daylight) and a hidden surprise.
+
+It comes set to the Patriot Crypto Pool; point it at any Public Pool server in Settings. Read-only: it only reads the pool's public stats, never keys or wallets.
+
+*An independent community app. Not affiliated with Public Pool, ntfy or Umbrel.* · [Details](blockhunter-src/README.md)
 
 ---
 
