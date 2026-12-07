@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-rally-point
 category: files
 name: Rally Point
-version: "0.8.1"
+version: "0.8.2"
 tagline: Food, water and homestead tracker for your group
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-rally-point/icon.svg
 description: >-
@@ -36,8 +36,9 @@ releaseNotes: >-
 widgets:
   - id: readiness
     type: text-with-progress
-    refresh: 5m
+    refresh: "30s"
     endpoint: "web:3967/widgets/readiness"
+    link: ""
     example:
       type: text-with-progress
       link: ""
@@ -47,8 +48,9 @@ widgets:
       progress: 1
   - id: supplies
     type: four-stats
-    refresh: 5m
+    refresh: "30s"
     endpoint: "web:3967/widgets/supplies"
+    link: ""
     example:
       type: four-stats
       link: ""
@@ -67,8 +69,9 @@ widgets:
           subtext: foods
   - id: water
     type: four-stats
-    refresh: 5m
+    refresh: "30s"
     endpoint: "web:3967/widgets/water"
+    link: ""
     example:
       type: four-stats
       link: ""
@@ -87,8 +90,9 @@ widgets:
           subtext: gal/mo
   - id: homestead
     type: text-with-progress
-    refresh: 5m
+    refresh: "30s"
     endpoint: "web:3967/widgets/homestead"
+    link: ""
     example:
       type: text-with-progress
       link: ""
@@ -98,8 +102,9 @@ widgets:
       progress: 0.21
   - id: feed
     type: text-with-progress
-    refresh: 5m
+    refresh: "30s"
     endpoint: "web:3967/widgets/feed"
+    link: ""
     example:
       type: text-with-progress
       link: ""
@@ -109,8 +114,9 @@ widgets:
       progress: 0.74
   - id: fuel
     type: text-with-progress
-    refresh: 5m
+    refresh: "30s"
     endpoint: "web:3967/widgets/fuel"
+    link: ""
     example:
       type: text-with-progress
       link: ""
