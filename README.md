@@ -2,7 +2,7 @@
 
 # Patriot Apps
 
-**Sixteen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
+**Seventeen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
 
 Everything you put in these apps stays on your own server.
 
@@ -112,6 +112,18 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
 - Build a ready-to-flash SD card image for a Raspberry Pi Zero 2 W and it becomes a pocket Wi-Fi "Scripture hotspot" that serves the whole Bible with no internet.
 
 No accounts, no tracking. Not affiliated with any publisher, church or ministry. · [Details](bible-terminal-src/README.md)
+
+### Minute Book
+<img src="patriot-owner-app/icon.svg" width="96" align="right" alt="Minute Book icon">
+
+**A private record book for the owners of a closely held company.** One login, no cloud, no outside network calls.
+
+- Share register with an as-of cap table and CSV/PDF export, and a document vault that keeps every version and searches inside PDF and Word files.
+- Amendments, written consents to print and sign, meeting minutes, and a voting check: a motion cannot be marked passed without every yes vote and a signed document.
+- Compliance reminders, cash alert, emergency payroll draw log, disability day count and a reference buyout estimate.
+- Append-only, hash-chained audit log and encrypted backups. The app ships empty: names, share counts and agreement terms are typed in after install and never appear in the repository.
+
+*A record-keeping tool, not legal advice. Have an attorney review your agreements and resolutions. Not affiliated with Umbrel.* · [Details](owner-app-src/README.md)
 
 ### Cold Front
 <img src="patriot-coldfront/icon.svg" width="96" align="right" alt="Cold Front icon">

@@ -1,0 +1,33 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: patriot-owner-app_web_1
+      APP_PORT: 3000
+      # Nothing is whitelisted: Umbrel's own sign-in stays in front of every page,
+      # and the app has its own password (and optional two-factor code) behind it.
+
+  web:
+    image: ghcr.io/patriotcrypto/owner-app:0.1.0@sha256:6ae5e8aa1a63765dcaeb18517cff870e03257c5d919035abab1a35e16cf623b2
+    restart: on-failure
+    stop_grace_period: 1m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    # Only used at start-up to fix ownership of the data folder; the app then runs as an unprivileged user.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PORT: 3000
+      DATA_DIR: /data
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
