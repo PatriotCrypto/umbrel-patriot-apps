@@ -22,6 +22,7 @@ const ICON = {
   loc: 'M3 7h18v10H3zM3 11h18M7 15h4',
   btc: 'M9 4v16M13 4v16M7 7h7a2.5 2.5 0 010 5H7h8a2.5 2.5 0 010 5H7',
   fund: 'M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM12 8v6M9 11h6',
+  cash: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5M6 10v4M18 10v4',
   out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9', menu: 'M4 7h16M4 12h16M4 17h16'
 };
 const PAGES = [
@@ -36,6 +37,7 @@ const PAGES = [
   { path: '/loc', label: 'Line of credit', icon: 'loc', mod: './pages/loc.js' },
   { path: '/treasury', label: 'Bitcoin treasury', icon: 'btc', mod: './pages/treasury.js' },
   { path: '/fund', label: 'Emergency fund', icon: 'fund', mod: './pages/fund.js' },
+  { path: '/petty-cash', label: 'Petty cash', icon: 'cash', mod: './pages/pettycash.js' },
   { grp: 'Planning' },
   { path: '/compliance', label: 'Compliance', icon: 'cal', mod: './pages/compliance.js' },
   { path: '/buyout', label: 'Buyout estimate', icon: 'calc', mod: './pages/buyout.js' },

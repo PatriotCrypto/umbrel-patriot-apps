@@ -2,7 +2,7 @@ manifestVersion: 1
 id: patriot-owner-app
 category: finance
 name: Minute Book
-version: "0.2.0"
+version: "0.2.1"
 tagline: "A private record book for the owners of a closely held company."
 description: >-
   Minute Book is the corporate record book and owner-governance tool for a small company with a few owners. It runs only on
@@ -31,7 +31,7 @@ port: 3937
 gallery: []
 path: ""
 releaseNotes: >-
-  Electronic signatures on consents, votes, meeting minutes and amendments, with a signed copy stored automatically. New line of credit register with purpose, vote and signatures for each withdrawal. New Bitcoin treasury record (wallets, devices, where backups are kept) with balances from your Mempool app and a Refresh button. New emergency fund tracker. Cash is now petty cash. The disability day tracker was removed.
+  Petty cash now has its own page under Money, and was removed from Compliance. Earlier in 0.2: electronic signatures, line of credit register, Bitcoin treasury with balances from your Mempool app, emergency fund tracker.
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 dependencies:

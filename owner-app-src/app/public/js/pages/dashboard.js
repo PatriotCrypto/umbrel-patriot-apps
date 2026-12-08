@@ -9,8 +9,8 @@ export default async function render(root) {
   const alerts = [];
   if (!d.holders) alerts.push(['info', h('span', {}, 'Start in ', h('a', { href: '#/settings' }, 'Settings'), ' and add the owners, then record the share issuances in the ', h('a', { href: '#/register' }, 'Share register'), '.')]);
   if (d.rulesMissing) alerts.push(['info', h('span', {}, `${d.rulesMissing} agreement term${d.rulesMissing === 1 ? ' is' : 's are'} not entered yet. The calculator and the trackers need them. `, h('a', { href: '#/settings' }, 'Enter them in Settings.'))]);
-  if (d.cash.state === 'low') alerts.push(['bad', h('span', {}, `Petty cash is ${money(d.cash.amount_cents)} (as of ${dateFmt(d.cash.as_of)}), ${d.cash.reasons.join(' and ')}. `, h('a', { href: '#/compliance' }, 'Open petty cash'))]);
-  if (d.cash.state === 'none') alerts.push(['info', h('span', {}, 'No petty cash balance recorded yet. ', h('a', { href: '#/compliance' }, 'Add one.'))]);
+  if (d.cash.state === 'low') alerts.push(['bad', h('span', {}, `Petty cash is ${money(d.cash.amount_cents)} (as of ${dateFmt(d.cash.as_of)}), ${d.cash.reasons.join(' and ')}. `, h('a', { href: '#/petty-cash' }, 'Open petty cash'))]);
+  if (d.cash.state === 'none') alerts.push(['info', h('span', {}, 'No petty cash balance recorded yet. ', h('a', { href: '#/petty-cash' }, 'Add one.'))]);
   for (const r of d.reminders) if (r.days !== null && r.days < 0) alerts.push(['bad', h('span', {}, `Overdue: ${r.title} (was due ${dateFmt(r.due_date)}). `, h('a', { href: '#/compliance' }, 'Open'))]);
   for (const s of d.steps) if (s.due_date && s.due_date < d.today) alerts.push(['bad', `Deadlock step overdue on "${s.motion_title}": ${s.title} (due ${dateFmt(s.due_date)})`]);
   for (const x of d.draws) if (x.state === 'overdue') alerts.push(['bad', `An emergency payroll draw of ${money(x.amount_cents)} is past its repayment date.`]);

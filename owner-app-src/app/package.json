@@ -1,6 +1,6 @@
 {
   "name": "owner-app",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Private corporate record book and owner-governance tool for a small closely held company.",
   "license": "MIT",

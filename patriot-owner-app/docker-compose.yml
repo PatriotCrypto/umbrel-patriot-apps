@@ -9,7 +9,7 @@ services:
       # and the app has its own password (and optional two-factor code) behind it.
 
   web:
-    image: ghcr.io/patriotcrypto/owner-app:0.2.0@sha256:335e36bdff7f8c02098000355dc1fef494cf9557cd90989934670aad23d9e76e
+    image: ghcr.io/patriotcrypto/owner-app:0.2.1@sha256:982e2940a2045814a3fc7b98f18e408aca1398c5d284c8e63bf318fa747dcd5d
     restart: on-failure
     stop_grace_period: 1m
     read_only: true
