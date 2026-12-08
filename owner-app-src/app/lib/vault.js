@@ -97,4 +97,27 @@ function search(q) {
   return db.all("SELECT id, '' AS snip FROM documents WHERE title LIKE ? OR notes LIKE ? OR text_content LIKE ? LIMIT 200", like, like, like);
 }
 
-module.exports = { MIME, INLINE, DOC_TYPES, extOf, safeName, storeStream, filePath, extractText, ftsReplace, search };
+
+// Stores a PDF the app itself made (a signed record) as a new Signed document in the vault.
+async function addGenerated(buf, { title, doc_type, filename, notes }) {
+  const stored = crypto.randomUUID() + '.pdf';
+  const dir = path.join(db.FILES_DIR, stored.slice(0, 2));
+  fs.mkdirSync(dir, { recursive: true });
+  const final = path.join(dir, stored);
+  fs.writeFileSync(final, buf, { flag: 'wx', mode: 0o600 });
+  const sha = crypto.createHash('sha256').update(buf).digest('hex');
+  const text = await extractText(final, '.pdf');
+  try {
+    return db.tx(() => {
+      const sid = db.get('SELECT COALESCE(MAX(series_id),0)+1 n FROM documents').n;
+      const name = safeName(filename || 'signed-record.pdf');
+      const r = db.run(`INSERT INTO documents(series_id,version,title,doc_type,effective_date,status,filename,mime,size,sha256,stored_name,text_content,notes,change_note,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, sid, 1, title, doc_type, db.todayStr(), 'signed', name, 'application/pdf', buf.length, sha, stored, text, notes || null, null, db.nowIso());
+      ftsReplace(r.id, title, notes, text);
+      db.audit('create', 'document', r.id, `Signed document created by the app: ${title}`, { sha256: sha, size: buf.length });
+      return { id: r.id, title };
+    });
+  } catch (e) { fs.rmSync(final, { force: true }); throw e; }
+}
+
+module.exports = { addGenerated, MIME, INLINE, DOC_TYPES, extOf, safeName, storeStream, filePath, extractText, ftsReplace, search };

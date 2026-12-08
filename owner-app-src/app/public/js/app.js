@@ -19,6 +19,9 @@ const ICON = {
   audit: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
   gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 .8-1.6-1L15 4h-4l-.4 2.8-1.6 1L7 7l-2 4 2 1v2l-2 1 2 4 2-.8 1.6 1L11 21h4l.4-2.8 1.6-1 2 .8 2-4-2-1z',
   sun: 'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6L4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 100-10 5 5 0 000 10z',
+  loc: 'M3 7h18v10H3zM3 11h18M7 15h4',
+  btc: 'M9 4v16M13 4v16M7 7h7a2.5 2.5 0 010 5H7h8a2.5 2.5 0 010 5H7',
+  fund: 'M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM12 8v6M9 11h6',
   out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9', menu: 'M4 7h16M4 12h16M4 17h16'
 };
 const PAGES = [
@@ -28,8 +31,12 @@ const PAGES = [
   { path: '/documents', label: 'Document vault', icon: 'docs', mod: './pages/documents.js' },
   { path: '/governance', label: 'Amendments and consents', icon: 'gov', mod: './pages/governance.js' },
   { path: '/meetings', label: 'Meeting minutes', icon: 'meet', mod: './pages/meetings.js' },
-  { grp: 'Decisions' },
   { path: '/votes', label: 'Votes', icon: 'vote', mod: './pages/votes.js' },
+  { grp: 'Money' },
+  { path: '/loc', label: 'Line of credit', icon: 'loc', mod: './pages/loc.js' },
+  { path: '/treasury', label: 'Bitcoin treasury', icon: 'btc', mod: './pages/treasury.js' },
+  { path: '/fund', label: 'Emergency fund', icon: 'fund', mod: './pages/fund.js' },
+  { grp: 'Planning' },
   { path: '/compliance', label: 'Compliance', icon: 'cal', mod: './pages/compliance.js' },
   { path: '/buyout', label: 'Buyout estimate', icon: 'calc', mod: './pages/buyout.js' },
   { grp: 'System' },

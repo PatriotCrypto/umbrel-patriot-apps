@@ -22,13 +22,20 @@ export default async function render(root) {
     { name: 'min_price_cents', label: 'Death buyout minimum price', type: 'money' }, { name: 'interest_rate_pct', label: 'Note interest rate (% a year, fixed)', type: 'number', step: 'any' },
     { name: 'standard_term_years', label: 'Standard note term (years)', type: 'number', step: 1 }, { name: 'payment_cap_multiple', label: 'Annual payment cap (times annual base salary)', type: 'number', step: 'any' },
     { name: 'disability_lump_months', label: 'Disability up-front lump sum (months of base salary)', type: 'number', step: 'any' },
-    { name: 'cash_floor_cents', label: 'Minimum cash on hand before an alert', type: 'money' }, { name: 'payroll_need_cents', label: 'Cash needed for payroll', type: 'money', help: 'Update when payroll changes. The alert uses the higher of the two.' },
+    { name: 'cash_floor_cents', label: 'Petty cash minimum (alert below this)', type: 'money' }, { name: 'payroll_need_cents', label: 'One week of payroll', type: 'money', help: 'Update when payroll changes. The petty cash alert uses the higher of the minimum and one week of payroll.' },
     { name: 'draw_notice_hours', label: 'Emergency payroll draw: notice required (hours)', type: 'number', step: 'any' }, { name: 'draw_repayment_months', label: 'Emergency payroll draw: repayment period (months)', type: 'number', step: 1 },
-    { name: 'disability_trigger_days', label: 'Disability: buyout trigger (more than this many days)', type: 'number', step: 1 }, { name: 'disability_reset_days', label: 'Disability: count resets after this many days back at work', type: 'number', step: 1 },
     { name: 'insurance_review_months', label: 'Insurance policy review interval (months)', type: 'number', step: 1 }
   ], r);
   root.append(card('Agreement terms', h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Copy these from your signed shareholder agreement. They drive the calculator, the voting checks and the compliance trackers. Leave a field blank if it does not apply.'), tf.el,
     h('div', {}, h('button', { class: 'btn primary', onclick: async () => { try { await put('/api/settings', { rules: tf.get() }); toast('Saved'); await loadBase(); } catch (e) { fail(e); } } }, 'Save terms')), disclaimer())));
+
+  // emergency fund goal
+  const ef = (await get('/api/fund')).settings;
+  const ff = form([{ name: 'monthly_expenses_cents', label: 'Monthly expenses to cover', type: 'money', wide: true }, { name: 'min_months', label: 'Minimum months', type: 'number', step: 'any', min: 0.5 }, { name: 'max_months', label: 'Target months', type: 'number', step: 'any', min: 0.5 },
+    { name: 'bitcoin_enabled', label: 'Count part of the Bitcoin treasury toward the fund', type: 'checkbox' }, { name: 'bitcoin_pct', label: 'Percent of Bitcoin value to count', type: 'number', min: 0, max: 100, step: 1 },
+    { name: 'loc_enabled', label: 'Count part of the unused line of credit toward the fund', type: 'checkbox' }, { name: 'loc_pct', label: 'Percent of available credit to count', type: 'number', min: 0, max: 100, step: 1 }], ef);
+  root.append(card('Emergency fund goal', h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Three to six months of expenses is a common goal. Savings you record always count. Bitcoin and the line of credit count only if you turn them on, and only the percentage you choose.'), ff.el,
+    h('div', {}, h('button', { class: 'btn primary', onclick: async () => { try { await put('/api/fund/settings', ff.get()); toast('Saved'); } catch (e) { fail(e); } } }, 'Save goal')))));
 
   // decision types
   root.append(card('Decision types', table([{ label: 'Name', key: 'name' }, { label: 'Unanimous', render: (c) => (c.unanimous ? badge('Yes', 'warn') : '') }, { label: 'Amount threshold', render: (c) => (c.amount_threshold_cents !== null ? money(c.amount_threshold_cents) : '') },

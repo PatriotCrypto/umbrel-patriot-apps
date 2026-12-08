@@ -99,37 +99,6 @@ module.exports = function register(route) {
     return drawView(d, db.todayStr(), db.getRules());
   });
 
-  // ===== disability =====
-  const dView = () => {
-    const today = db.todayStr(), rules = db.getRules();
-    return db.all('SELECT * FROM holders ORDER BY id').map((h) => {
-      const eps = db.all('SELECT * FROM disability_episodes WHERE holder_id=? ORDER BY start_date', h.id);
-      return { holder_id: h.id, name: h.name, episodes: eps, ...comp.disabilityStatus(eps, rules, today) };
-    });
-  };
-  route('GET', '/api/disability', () => ({ today: db.todayStr(), owners: dView() }));
-  const checkOverlap = (hid, start, end, ignoreId) => {
-    for (const e of db.all('SELECT * FROM disability_episodes WHERE holder_id=? AND id<>?', hid, ignoreId || 0)) {
-      const eEnd = e.end_date || '9999-12-31', nEnd = end || '9999-12-31';
-      if (start <= eEnd && e.start_date <= nEnd) throw bad('That period overlaps one already recorded.');
-    }
-  };
-  route('POST', '/api/disability', async (c) => {
-    const b = await c.json(); const h = holderOk(b.holder_id); const start = reqDate(b.start_date, 'First day of disability'); const end = optDate(b.end_date, 'Last day of disability');
-    if (end && end < start) throw bad('The last day is before the first day.');
-    checkOverlap(h.id, start, end);
-    db.tx(() => { const r = db.run('INSERT INTO disability_episodes(holder_id,start_date,end_date,notes,created_at) VALUES(?,?,?,?,?)', h.id, start, end, optText(b.notes, 1000), db.nowIso()); db.audit('create', 'disability', r.id, `Disability period started for ${h.name} on ${start}`, { end }); });
-    return { owners: dView() };
-  });
-  route('PUT', '/api/disability/:id', async (c) => {
-    const id = Number(c.params.id); const cur = db.get('SELECT * FROM disability_episodes WHERE id=?', id); if (!cur) throw new HttpError(404, 'Not found.');
-    const b = await c.json(); const start = reqDate(b.start_date ?? cur.start_date, 'First day'); const end = optDate(b.end_date, 'Last day');
-    if (end && end < start) throw bad('The last day is before the first day.');
-    checkOverlap(cur.holder_id, start, end, id);
-    db.tx(() => { db.run('UPDATE disability_episodes SET start_date=?, end_date=?, notes=? WHERE id=?', start, end, optText(b.notes, 1000), id); db.audit('update', 'disability', id, end ? `Disability period ended ${end}` : 'Disability period reopened', { before: cur, after: { start, end } }); });
-    return { owners: dView() };
-  });
-
   // ===== buyout calculator =====
   const calcFrom = (b) => buyout.estimate({
     kind: b.kind, fmv_cents: cents(b.fmv_cents, 'Fair market value'), pct: Number(b.pct), salary_cents: cents(b.salary_cents, 'Annual base salary'),

@@ -150,7 +150,7 @@ test('meetings, amendments, compliance and calculator endpoints', async () => {
   assert.equal((await api('PUT', `/api/meetings/${mt}`, { title: 'edit' })).status, 400, 'archived minutes are locked');
   assert.equal((await api('POST', '/api/amendments', { instrument: 'bylaws', title: 'Bylaws change', status: 'adopted', old_document_id: agreement })).status, 200);
 
-  await api('PUT', '/api/settings', { rules: { cash_floor_cents: 2000000, draw_notice_hours: 24, draw_repayment_months: 12, disability_trigger_days: 100, disability_reset_days: 30, min_price_cents: 100000000, interest_rate_pct: 6, standard_term_years: 20, payment_cap_multiple: 1.5, disability_lump_months: 12 } });
+  await api('PUT', '/api/settings', { rules: { cash_floor_cents: 2000000, draw_notice_hours: 24, draw_repayment_months: 12, min_price_cents: 100000000, interest_rate_pct: 6, standard_term_years: 20, payment_cap_multiple: 1.5, disability_lump_months: 12 } });
   await api('POST', '/api/cash', { as_of_date: '2026-03-01', amount_cents: 1500000 });
   const dash = (await api('GET', '/api/dashboard')).data; assert.equal(dash.cash.state, 'low');
   assert.equal((await api('POST', '/api/cash/import', { csv: 'date,amount\n2026-04-01,50000\n' })).data.imported, 1);
@@ -158,8 +158,7 @@ test('meetings, amendments, compliance and calculator endpoints', async () => {
   const dr = await api('POST', '/api/draws', { holder_id: A, draw_at: '2026-03-10T09:00', notice_at: '2026-03-09T08:00', amount_cents: 1200000 });
   assert.equal(dr.data.notice_ok, true);
   assert.equal((await api('POST', `/api/draws/${dr.data.id}/repayments`, { paid_date: '2026-04-10', amount_cents: 100000 })).data.paid_cents, 100000);
-  assert.equal((await api('POST', '/api/disability', { holder_id: B, start_date: '2026-01-01' })).status, 200);
-  assert.equal((await api('POST', '/api/disability', { holder_id: B, start_date: '2026-02-01' })).status, 400, 'overlap rejected');
+  assert.equal((await api('GET', '/api/disability')).status, 404, 'the disability tracker is gone');
   const rem = (await api('GET', '/api/reminders')).data; assert.ok(rem.length >= 4);
   const ann = rem.find((x) => x.builtin_key === 'annual_meeting');
   await api('PUT', `/api/reminders/${ann.id}`, { title: ann.title, due_date: '2026-05-01', recurrence_months: 12 });
@@ -168,6 +167,107 @@ test('meetings, amendments, compliance and calculator endpoints', async () => {
   assert.equal(est.status, 200); assert.equal(est.data.schedule.at(-1).balance, 0);
   assert.equal((await api('POST', '/api/buyout/pdf', { kind: 'death', fmv_cents: 800000000, pct: 40, salary_cents: 20000000 })).data.subarray(0, 4).toString(), '%PDF');
   assert.match((await api('POST', '/api/buyout/csv', { kind: 'disability', fmv_cents: 800000000, pct: 40, salary_cents: 20000000 })).data.toString(), /ESTIMATE ONLY/);
+});
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+test('electronic signatures: consents, votes and locking', async () => {
+  const r = (await api('POST', '/api/resolutions', { title: 'Approve a purchase', body: 'RESOLVED, that the purchase is approved.', resolution_date: '2026-06-01' })).data;
+  const sig = (id, extra) => api('POST', `/api/signatures/resolution/${r.id}/sign`, { holder_id: id, ...extra });
+  assert.equal((await sig(A, { method: 'typed', typed_name: 'Owner A' })).status, 400, 'must agree first');
+  assert.equal((await sig(A, { agree: true, method: 'drawn', typed_name: 'Owner A', image: 'data:image/png;base64,AAAA' })).status, 400, 'bad image refused');
+  const s1 = await sig(A, { agree: true, method: 'typed', typed_name: 'Owner A' });
+  assert.equal(s1.status, 200); assert.equal(s1.data.complete, false);
+  assert.equal((await sig(A, { agree: true, method: 'typed', typed_name: 'Owner A' })).status, 400, 'cannot sign twice');
+  assert.equal((await api('PUT', `/api/resolutions/${r.id}`, { title: 'x', body: 'changed' })).status, 400, 'locked after a signature');
+  const s2 = await sig(B, { agree: true, method: 'drawn', typed_name: 'Owner B', image: PNG });
+  assert.equal(s2.status, 200); assert.equal(s2.data.complete, true); assert.ok(s2.data.document, 'signed PDF stored');
+  assert.ok(s2.data.signers.every((x) => x.signature.valid === true));
+  const res = (await api('GET', `/api/resolutions/${r.id}`)).data; assert.equal(res.status, 'signed');
+  const doc = (await api('GET', `/api/documents/${s2.data.document.id}/file`)); assert.equal(doc.data.subarray(0, 4).toString(), '%PDF');
+  assert.equal((await api('GET', `/api/signature-image/${s2.data.signers[1].signature.id}`)).data.subarray(1, 4).toString(), 'PNG');
+  assert.throws(() => db.raw().exec('UPDATE signatures SET typed_name=\'x\''), /permanent/);
+  assert.throws(() => db.raw().exec('DELETE FROM signatures'), /permanent/);
+
+  // a vote: both owners vote yes and sign; the signed record satisfies the signed-document rule
+  const cat = (await api('GET', '/api/settings')).data.categories.find((c) => /Borrowing/.test(c.name));
+  const m = (await api('POST', '/api/motions', { title: 'Open a credit facility', category_id: cat.id, amount_cents: 500000 })).data;
+  assert.equal((await api('POST', `/api/signatures/motion/${m.id}/sign`, { holder_id: A, agree: true, method: 'typed', typed_name: 'Owner A' })).status, 400, 'vote must be entered first');
+  for (const h of [A, B]) await api('POST', `/api/motions/${m.id}/votes`, { holder_id: h, vote: 'yes' });
+  assert.equal((await api('POST', `/api/motions/${m.id}/decide`, { result: 'passed', decided_date: '2026-06-02' })).status, 400, 'no signed record yet');
+  await api('POST', `/api/signatures/motion/${m.id}/sign`, { holder_id: A, agree: true, method: 'typed', typed_name: 'Owner A' });
+  assert.equal((await api('POST', `/api/motions/${m.id}/votes`, { holder_id: A, vote: 'no' })).status, 400, 'a signed vote cannot change');
+  await api('POST', `/api/signatures/motion/${m.id}/sign`, { holder_id: B, agree: true, method: 'drawn', typed_name: 'Owner B', image: PNG });
+  const done = await api('POST', `/api/motions/${m.id}/decide`, { result: 'passed', decided_date: '2026-06-02' });
+  assert.equal(done.status, 200); assert.equal(done.data.status, 'passed');
+});
+
+test('line of credit: withdrawals with a vote and signatures, payments, balance and exports', async () => {
+  assert.equal((await api('PUT', '/api/loc/facility', { lender: 'Example Bank', credit_limit_cents: 5000000 })).status, 200);
+  assert.equal((await api('POST', '/api/loc/draws', { draw_date: '2026-06-10', amount_cents: 6000000, purpose: 'Too much' })).status, 400, 'over the limit');
+  assert.equal((await api('POST', '/api/loc/draws', { draw_date: '2026-06-10', amount_cents: 1000000 })).status, 400, 'purpose required');
+  const d = await api('POST', '/api/loc/draws', { draw_date: '2026-06-10', amount_cents: 2000000, purpose: 'Cover a slow-paying job', create_vote: true });
+  assert.equal(d.status, 200); assert.ok(d.data.motion_id);
+  let loc = (await api('GET', '/api/loc')).data;
+  assert.equal(loc.totals.balance_cents, 2000000); assert.equal(loc.totals.available_cents, 3000000);
+  assert.equal(loc.draws[0].vote_state, 'open');
+  assert.equal((await api('POST', '/api/loc/payments', { pay_date: '2026-07-01', principal_cents: 3000000 })).status, 400, 'more than owed');
+  assert.equal((await api('POST', '/api/loc/payments', { pay_date: '2026-07-01', principal_cents: 500000, interest_cents: 12000 })).status, 200);
+  loc = (await api('GET', '/api/loc')).data;
+  assert.equal(loc.totals.balance_cents, 1500000); assert.equal(loc.totals.interest_paid_cents, 12000);
+  assert.equal(loc.ledger.at(-1).balance_cents, 1500000);
+  for (const h of [A, B]) assert.equal((await api('POST', `/api/signatures/loc_draw/${d.data.id}/sign`, { holder_id: h, agree: true, method: 'typed', typed_name: h === A ? 'Owner A' : 'Owner B' })).status, 200);
+  loc = (await api('GET', '/api/loc')).data; assert.ok(loc.draws[0].signed_document, 'signed authorization stored');
+  assert.throws(() => db.raw().exec('UPDATE loc_draws SET amount_cents=1'), /cannot be changed/);
+  assert.throws(() => db.raw().exec('DELETE FROM loc_payments'), /never deleted/);
+  assert.equal((await api('POST', `/api/loc/payments/${loc.payments[0].id}/void`, { reason: 'Entered twice' })).status, 200);
+  assert.equal((await api('GET', '/api/loc')).data.totals.balance_cents, 2000000, 'voided payment no longer counts');
+  assert.equal((await api('GET', '/api/loc/statement.pdf')).data.subarray(0, 4).toString(), '%PDF');
+  assert.match((await api('GET', '/api/loc/ledger.csv')).data.toString(), /Balance owed/);
+});
+
+test('bitcoin treasury: records locations only, never secrets, and refreshes from your own Mempool', async () => {
+  const http = require('node:http');
+  const ADDR = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+  const mock = http.createServer((req, res) => {
+    if (req.url === '/api/blocks/tip/height') return res.end('900000');
+    if (req.url === '/api/v1/prices') return res.end(JSON.stringify({ USD: 100000 }));
+    if (req.url === '/api/address/' + ADDR) return res.end(JSON.stringify({ chain_stats: { funded_txo_sum: 150000000, spent_txo_sum: 50000000, tx_count: 3 }, mempool_stats: { funded_txo_sum: 0, spent_txo_sum: 0, tx_count: 0 } }));
+    res.statusCode = 404; res.end('no');
+  });
+  await new Promise((r) => mock.listen(0, '127.0.0.1', r));
+  try {
+    const w = (await api('POST', '/api/treasury/wallets', { name: 'Main treasury', wallet_type: 'multisig', threshold: 2, total_keys: 3, script_type: 'Native SegWit', purpose: 'Long-term reserve' })).data;
+    assert.ok(w.id);
+    assert.equal((await api('POST', '/api/treasury/wallets', { name: 'Bad', wallet_type: 'multisig', threshold: 4, total_keys: 3 })).status, 400);
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}/devices`, { label: 'Device 1', model: 'Example hardware wallet', fingerprint: '1a2b3c4d', location: 'Safe deposit box' })).status, 200);
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}/secrets`, { item_type: 'seed_phrase', description: 'Key 1 seed backup', storage_location: 'Fireproof safe at the main office, top shelf' })).status, 200);
+    const seed = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}/secrets`, { item_type: 'seed_phrase', description: 'Key 2', storage_location: seed })).status, 400, 'a seed phrase is refused');
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}/secrets`, { item_type: 'pin', description: 'Device PIN', storage_location: 'PIN is 482910' })).status, 400, 'a PIN is refused');
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}`, {})).status, 404);
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}/addresses`, { addresses: 'xpub6CUGRUonZSQ4TWtTMmzXdrXDtypWKiKrhko4egpiMZbpiaQL2jkwSB1icqYh2cfDfVxdx4df189oLKnC5fSwqPfgyP3hooxujYzAu3fDVmz' })).status, 400, 'extended keys refused');
+    assert.equal((await api('POST', `/api/treasury/wallets/${w.id}/addresses`, { addresses: ADDR })).data.added, 1);
+    assert.equal((await api('PUT', '/api/treasury/connection', { mempool_url: 'https://mempool.space' })).status, 400, 'outside addresses refused');
+    assert.equal((await api('POST', '/api/treasury/refresh', {})).status, 400, 'not set up yet');
+    assert.equal((await api('PUT', '/api/treasury/connection', { mempool_url: `http://127.0.0.1:${mock.address().port}` })).status, 200);
+    const r = await api('POST', '/api/treasury/refresh', {});
+    assert.equal(r.status, 200); assert.equal(r.data.ok, 1); assert.equal(r.data.tip, 900000);
+    assert.equal(r.data.overview.total_sat, 100000000); assert.equal(r.data.overview.value_cents, 10000000);
+    assert.equal((await api('GET', '/api/treasury.pdf')).data.subarray(0, 4).toString(), '%PDF');
+    assert.ok(!JSON.stringify((await api('GET', '/api/treasury')).data).includes('abandon'));
+
+    // emergency fund: goal in settings, optional share of the Bitcoin and the line of credit
+    assert.equal((await api('PUT', '/api/fund/settings', { monthly_expenses_cents: 1000000, min_months: 3, max_months: 6, bitcoin_enabled: false })).data.state, 'below');
+    await api('POST', '/api/fund/balances', { account: 'Savings', as_of_date: '2026-06-30', amount_cents: 2000000 });
+    let f = (await api('GET', '/api/fund')).data;
+    assert.equal(f.total_cents, 2000000); assert.equal(f.to_min_cents, 1000000); assert.equal(f.state, 'below');
+    f = (await api('PUT', '/api/fund/settings', { monthly_expenses_cents: 1000000, min_months: 3, max_months: 6, bitcoin_enabled: true, bitcoin_pct: 50, loc_enabled: true, loc_pct: 100 })).data;
+    assert.equal(f.bitcoin.counted_cents, 5000000); assert.ok(f.loc.counted_cents > 0);
+    assert.equal(f.total_cents, 2000000 + 5000000 + f.loc.counted_cents); assert.equal(f.state, 'full');
+    await api('POST', '/api/fund/balances', { account: 'Savings', as_of_date: '2026-07-31', amount_cents: 2500000 });
+    assert.equal((await api('GET', '/api/fund')).data.cash_cents, 2500000, 'latest balance per account counts');
+  } finally { mock.close(); }
 });
 
 test('audit log is chained and records changes', async () => {

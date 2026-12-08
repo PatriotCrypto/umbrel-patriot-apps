@@ -2,7 +2,7 @@ import { get, download } from '../api.js';
 import { h, pageHead, card, table, badge, dtFmt, fail, disclaimer, clear, alertBox } from '../ui.js';
 
 let page = 0, entity = '', q = '';
-const AREAS = [['', 'All areas'], ['ledger', 'Share register'], ['document', 'Documents'], ['amendment', 'Amendments'], ['resolution', 'Consents'], ['meeting', 'Meetings'], ['motion', 'Votes'], ['reminder', 'Reminders'], ['cash', 'Cash'], ['draw', 'Payroll draws'], ['disability', 'Disability'], ['settings', 'Settings'], ['system', 'System']];
+const AREAS = [['', 'All areas'], ['ledger', 'Share register'], ['document', 'Documents'], ['amendment', 'Amendments'], ['resolution', 'Consents'], ['meeting', 'Meetings'], ['motion', 'Votes'], ['reminder', 'Reminders'], ['cash', 'Petty cash'], ['draw', 'Payroll draws'], ['loc', 'Line of credit'], ['loc_draw', 'LOC withdrawals'], ['loc_payment', 'LOC payments'], ['treasury', 'Bitcoin treasury'], ['fund', 'Emergency fund'], ['settings', 'Settings'], ['system', 'System']];
 const SIZE = 50;
 
 export default async function render(root) {

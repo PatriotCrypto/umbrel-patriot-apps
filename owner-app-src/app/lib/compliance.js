@@ -1,43 +1,13 @@
 'use strict';
-// Compliance math: disability day count, cash alert, payroll draws and repayment.
+// Compliance math: petty cash alert, payroll draws and repayment.
 const { daysBetween, addDays, addMonths, minutesNum, parseCsv, isDate } = require('./util');
-
-function disabilityStatus(episodes, rules, today) {
-  const eps = [...episodes].sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
-  const trigger = rules.disability_trigger_days, reset = rules.disability_reset_days;
-  let chain = 0, lastEnd = null, chainStart = null, ongoing = false;
-  for (const ep of eps) {
-    const end = ep.end_date || today;
-    if (lastEnd !== null) {
-      const backAtWork = daysBetween(lastEnd, ep.start_date) - 1;
-      if (reset !== null && backAtWork >= reset) { chain = 0; chainStart = null; }
-    }
-    if (chainStart === null) chainStart = ep.start_date;
-    chain += daysBetween(ep.start_date, end) + 1;
-    lastEnd = end;
-    ongoing = !ep.end_date;
-  }
-  let sinceBack = null;
-  if (lastEnd !== null && !ongoing) {
-    sinceBack = daysBetween(lastEnd, today);
-    if (reset !== null && sinceBack >= reset) { chain = 0; chainStart = null; }
-  }
-  const exceeded = trigger !== null && chain > trigger;
-  return {
-    days: chain, chain_start: chainStart, ongoing, days_back_at_work: ongoing ? 0 : sinceBack,
-    trigger_days: trigger, reset_days: reset, exceeded,
-    days_until_trigger: trigger !== null && !exceeded ? trigger - chain + 1 : null,
-    projected_trigger_date: ongoing && trigger !== null && !exceeded ? addDays(today, trigger - chain + 1) : null,
-    reset_date: !ongoing && lastEnd !== null && chain > 0 && reset !== null ? addDays(lastEnd, reset + 1) : null
-  };
-}
 
 function cashStatus(latest, rules) {
   const floor = rules.cash_floor_cents, payroll = rules.payroll_need_cents;
   if (!latest) return { state: 'none', floor, payroll, reasons: [] };
   const reasons = [];
-  if (floor !== null && latest.amount_cents < floor) reasons.push('below the minimum cash floor');
-  if (payroll !== null && latest.amount_cents < payroll) reasons.push('below the amount needed for payroll');
+  if (floor !== null && latest.amount_cents < floor) reasons.push('below the petty cash minimum');
+  if (payroll !== null && latest.amount_cents < payroll) reasons.push('below one week of payroll');
   const unset = floor === null && payroll === null;
   return { state: unset ? 'unset' : reasons.length ? 'low' : 'ok', amount_cents: latest.amount_cents, as_of: latest.as_of_date, floor, payroll, reasons };
 }
@@ -85,4 +55,4 @@ function parseCashCsv(text) {
   return { good, rejected };
 }
 
-module.exports = { disabilityStatus, cashStatus, drawStatus, parseCashCsv };
+module.exports = { cashStatus, drawStatus, parseCashCsv };

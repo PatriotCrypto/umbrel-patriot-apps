@@ -111,15 +111,72 @@ CREATE TRIGGER docs_immutable BEFORE UPDATE ON documents
   BEGIN SELECT RAISE(ABORT,'a stored document file is never overwritten; upload a new version'); END;
 `;
 
+
+const SCHEMA2 = `
+CREATE TABLE signatures(
+  id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, holder_id INTEGER NOT NULL REFERENCES holders(id),
+  method TEXT NOT NULL CHECK(method IN ('drawn','typed')), typed_name TEXT NOT NULL, image BLOB,
+  content_hash TEXT NOT NULL, statement TEXT NOT NULL, signed_at TEXT NOT NULL,
+  UNIQUE(entity, entity_id, holder_id));
+CREATE TRIGGER sig_no_update BEFORE UPDATE ON signatures BEGIN SELECT RAISE(ABORT,'signatures are permanent and cannot be changed'); END;
+CREATE TRIGGER sig_no_delete BEFORE DELETE ON signatures BEGIN SELECT RAISE(ABORT,'signatures are permanent and cannot be removed'); END;
+CREATE TABLE signed_records(
+  entity TEXT NOT NULL, entity_id INTEGER NOT NULL, document_id INTEGER NOT NULL REFERENCES documents(id), created_at TEXT NOT NULL,
+  PRIMARY KEY(entity, entity_id));
+
+CREATE TABLE loc_draws(
+  id INTEGER PRIMARY KEY, draw_date TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK(amount_cents > 0), purpose TEXT NOT NULL,
+  motion_id INTEGER REFERENCES motions(id), electorate_json TEXT NOT NULL DEFAULT '[]', notes TEXT,
+  signed_document_id INTEGER REFERENCES documents(id), voided INTEGER NOT NULL DEFAULT 0, void_reason TEXT, created_at TEXT NOT NULL);
+CREATE TABLE loc_payments(
+  id INTEGER PRIMARY KEY, pay_date TEXT NOT NULL, principal_cents INTEGER NOT NULL DEFAULT 0 CHECK(principal_cents >= 0),
+  interest_cents INTEGER NOT NULL DEFAULT 0 CHECK(interest_cents >= 0), fees_cents INTEGER NOT NULL DEFAULT 0 CHECK(fees_cents >= 0),
+  note TEXT, voided INTEGER NOT NULL DEFAULT 0, void_reason TEXT, created_at TEXT NOT NULL);
+CREATE TRIGGER loc_draw_no_delete BEFORE DELETE ON loc_draws BEGIN SELECT RAISE(ABORT,'line of credit records are never deleted; void the entry instead'); END;
+CREATE TRIGGER loc_pay_no_delete BEFORE DELETE ON loc_payments BEGIN SELECT RAISE(ABORT,'line of credit records are never deleted; void the entry instead'); END;
+CREATE TRIGGER loc_draw_immutable BEFORE UPDATE ON loc_draws
+  WHEN OLD.draw_date<>NEW.draw_date OR OLD.amount_cents<>NEW.amount_cents OR OLD.purpose<>NEW.purpose OR OLD.created_at<>NEW.created_at OR OLD.electorate_json<>NEW.electorate_json
+  BEGIN SELECT RAISE(ABORT,'a recorded withdrawal cannot be changed; void it and record it again'); END;
+CREATE TRIGGER loc_pay_immutable BEFORE UPDATE ON loc_payments
+  WHEN OLD.pay_date<>NEW.pay_date OR OLD.principal_cents<>NEW.principal_cents OR OLD.interest_cents<>NEW.interest_cents OR OLD.fees_cents<>NEW.fees_cents OR OLD.created_at<>NEW.created_at
+  BEGIN SELECT RAISE(ABORT,'a recorded payment cannot be changed; void it and record it again'); END;
+
+CREATE TABLE tr_wallets(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, wallet_type TEXT NOT NULL CHECK(wallet_type IN ('single','multisig','custodial','other')),
+  threshold INTEGER, total_keys INTEGER, script_type TEXT, purpose TEXT, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('planned','active','retired')),
+  software TEXT, descriptor_location TEXT, notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE tr_devices(
+  id INTEGER PRIMARY KEY, wallet_id INTEGER NOT NULL REFERENCES tr_wallets(id), label TEXT NOT NULL, model TEXT, firmware TEXT, fingerprint TEXT,
+  custodian TEXT, location TEXT, purchased_date TEXT, status TEXT NOT NULL DEFAULT 'active', notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE tr_secrets(
+  id INTEGER PRIMARY KEY, wallet_id INTEGER NOT NULL REFERENCES tr_wallets(id), device_id INTEGER REFERENCES tr_devices(id),
+  item_type TEXT NOT NULL CHECK(item_type IN ('seed_phrase','passphrase','pin','descriptor_backup','other')),
+  description TEXT NOT NULL, storage_location TEXT NOT NULL, custodian TEXT, access_notes TEXT, last_verified TEXT, next_check TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE tr_drills(
+  id INTEGER PRIMARY KEY, wallet_id INTEGER NOT NULL REFERENCES tr_wallets(id), drill_date TEXT NOT NULL, performed_by TEXT,
+  result TEXT NOT NULL CHECK(result IN ('passed','partial','failed')), notes TEXT, created_at TEXT NOT NULL);
+CREATE TABLE tr_addresses(
+  id INTEGER PRIMARY KEY, wallet_id INTEGER NOT NULL REFERENCES tr_wallets(id), address TEXT NOT NULL UNIQUE, label TEXT,
+  balance_sat INTEGER, unconfirmed_sat INTEGER, tx_count INTEGER, checked_at TEXT, error TEXT, created_at TEXT NOT NULL);
+
+CREATE TABLE ef_balances(
+  id INTEGER PRIMARY KEY, account TEXT NOT NULL, as_of_date TEXT NOT NULL, amount_cents INTEGER NOT NULL, note TEXT, created_at TEXT NOT NULL);
+CREATE TRIGGER ef_no_update BEFORE UPDATE ON ef_balances BEGIN SELECT RAISE(ABORT,'balance entries are never changed; add a new entry instead'); END;
+CREATE TRIGGER ef_no_delete BEFORE DELETE ON ef_balances BEGIN SELECT RAISE(ABORT,'balance entries are never deleted; add a new entry instead'); END;
+`;
+
 function open() {
   fs.mkdirSync(FILES_DIR, { recursive: true });
   db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;');
   const ver = db.prepare('PRAGMA user_version').get().user_version;
-  if (ver < 1) {
+  const step = (target, sql) => {
     db.exec('BEGIN');
-    try { db.exec(SCHEMA); db.exec('PRAGMA user_version=1'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
-  }
+    try { db.exec(sql); db.exec(`PRAGMA user_version=${target}`); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
+  if (ver < 1) step(1, SCHEMA);
+  if (ver < 2) step(2, SCHEMA2);
   try {
     db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(title, notes, body, tokenize='porter unicode61')");
     ftsOn = true;
@@ -156,7 +213,7 @@ function setSetting(key, value) {
 const RULE_KEYS = [
   'min_price_cents', 'interest_rate_pct', 'standard_term_years', 'payment_cap_multiple', 'disability_lump_months',
   'cash_floor_cents', 'payroll_need_cents', 'draw_notice_hours', 'draw_repayment_months',
-  'disability_trigger_days', 'disability_reset_days', 'insurance_review_months', 'authorized_shares'
+  'insurance_review_months', 'authorized_shares'
 ];
 function getRules() {
   const stored = getSetting('rules', {}) || {};

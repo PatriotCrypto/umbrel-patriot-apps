@@ -9,7 +9,7 @@ services:
       # and the app has its own password (and optional two-factor code) behind it.
 
   web:
-    image: ghcr.io/patriotcrypto/owner-app:0.1.0@sha256:6ae5e8aa1a63765dcaeb18517cff870e03257c5d919035abab1a35e16cf623b2
+    image: ghcr.io/patriotcrypto/owner-app:0.2.0@sha256:335e36bdff7f8c02098000355dc1fef494cf9557cd90989934670aad23d9e76e
     restart: on-failure
     stop_grace_period: 1m
     read_only: true
@@ -29,5 +29,7 @@ services:
     environment:
       PORT: 3000
       DATA_DIR: /data
+      # Provided by Umbrel from the Mempool app this app depends on. Only used to read address balances.
+      MEMPOOL_URL: http://${APP_MEMPOOL_IP}:${APP_MEMPOOL_PORT}
     volumes:
       - ${APP_DATA_DIR}/data:/data

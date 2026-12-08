@@ -2,6 +2,7 @@
 const db = require('../lib/db');
 const ledger = require('../lib/ledger');
 const pdf = require('../lib/pdf');
+const signing = require('../lib/signing');
 const { HttpError, bad, reqDate, optDate, reqText, optText, optId, cents, addDays } = require('../lib/util');
 
 const INSTRUMENTS = ['shareholder_agreement', 'articles', 'bylaws', 'other'];
@@ -10,20 +11,13 @@ const docOk = (id, label) => { if (id && !db.get('SELECT id FROM documents WHERE
 const company = () => db.getSetting('company_name', '');
 
 // ---------- resolutions ----------
-function recalcResolution(id) {
-  const r = db.get('SELECT * FROM resolutions WHERE id=?', id);
-  const electorate = JSON.parse(r.electorate_json);
-  const sigs = db.all('SELECT holder_id FROM resolution_signatures WHERE resolution_id=?', id).map((s) => s.holder_id);
-  const all = electorate.length > 0 && electorate.every((h) => sigs.includes(h.id));
-  const status = all && r.signed_document_id ? 'signed' : sigs.length ? 'partially_signed' : 'draft';
-  if (status !== r.status) db.run('UPDATE resolutions SET status=?, updated_at=? WHERE id=?', status, db.nowIso(), id);
-  return status;
-}
+const recalcResolution = (id) => signing.syncResolution(id);
 function resolutionView(r) {
   const electorate = JSON.parse(r.electorate_json);
   const sigs = db.all('SELECT holder_id, signed_date FROM resolution_signatures WHERE resolution_id=?', r.id);
+  const dig = db.all("SELECT holder_id, signed_at FROM signatures WHERE entity='resolution' AND entity_id=?", r.id);
   return {
-    ...r, electorate, signatures: electorate.map((h) => ({ holder_id: h.id, name: h.name, signed_date: sigs.find((s) => s.holder_id === h.id)?.signed_date || null })),
+    ...r, electorate, signatures: electorate.map((h) => ({ holder_id: h.id, name: h.name, signed_date: sigs.find((s) => s.holder_id === h.id)?.signed_date || dig.find((s) => s.holder_id === h.id)?.signed_at?.slice(0, 10) || null, digital: !!dig.find((s) => s.holder_id === h.id) })),
     signed_document: r.signed_document_id ? db.get('SELECT id,title,version,status FROM documents WHERE id=?', r.signed_document_id) : null
   };
 }
@@ -99,6 +93,7 @@ module.exports = function register(route) {
   route('PUT', '/api/amendments/:id', async (c) => {
     const id = Number(c.params.id); const cur = db.get('SELECT * FROM amendments WHERE id=?', id);
     if (!cur) throw new HttpError(404, 'Not found.');
+    signing.assertUnlocked('amendment', id, 'amendment');
     const b = await c.json(); const m = cleanAmend({ ...cur, ...b });
     db.tx(() => {
       db.run(`UPDATE amendments SET instrument=?,title=?,effective_date=?,summary=?,old_document_id=?,new_document_id=?,resolution_id=?,status=?,updated_at=? WHERE id=?`,
@@ -136,6 +131,7 @@ module.exports = function register(route) {
     if (!cur) throw new HttpError(404, 'Not found.');
     if (cur.status === 'signed') throw bad('A fully signed resolution cannot be edited. Draft a new one instead.');
     if (db.get('SELECT 1 x FROM resolution_signatures WHERE resolution_id=?', id)) throw bad('Someone has already signed this text. Draft a new resolution instead.');
+    signing.assertUnlocked('resolution', id, 'consent');
     const b = await c.json();
     const title = reqText(b.title, 'Title', 200), body = reqText(b.body, 'Resolution text', 20000), date = optDate(b.resolution_date, 'Date');
     db.tx(() => {
@@ -206,6 +202,7 @@ module.exports = function register(route) {
       db.tx(() => { db.run('UPDATE meetings SET minutes_document_id=?, updated_at=? WHERE id=?', docId, db.nowIso(), id); db.audit('update', 'meeting', id, `Signed minutes attached to ${cur.title}`, { document_id: docId }); });
       return { ok: true };
     }
+    signing.assertUnlocked('meeting', id, 'set of minutes');
     const m = cleanMeeting({ ...meetingView(cur), ...b, action_items: b.action_items ?? JSON.parse(cur.action_items_json), attendees: b.attendees ?? JSON.parse(cur.attendees_json) }, cur);
     db.tx(() => {
       db.run(`UPDATE meetings SET meeting_type=?,title=?,meeting_date=?,meeting_time=?,location=?,status=?,attendees_json=?,agenda=?,discussion=?,action_items_json=?,minutes_document_id=?,updated_at=? WHERE id=?`,
@@ -248,6 +245,7 @@ module.exports = function register(route) {
       db.tx(() => { db.run('UPDATE motions SET signed_document_id=COALESCE(?,signed_document_id), updated_at=? WHERE id=?', docOk(optId(b.signed_document_id), 'That document'), db.nowIso(), id); db.audit('update', 'motion', id, `Document attached to decided motion: ${m.title}`); });
       return { ok: true };
     }
+    signing.assertUnlocked('motion', id, 'motion');
     const catId = optId(b.category_id);
     db.tx(() => {
       db.run('UPDATE motions SET title=?, description=?, category_id=?, amount_cents=?, meeting_id=?, resolution_id=?, signed_document_id=?, updated_at=? WHERE id=?',
@@ -263,6 +261,7 @@ module.exports = function register(route) {
     const hid = optId(b.holder_id);
     if (!JSON.parse(m.electorate_json).some((h) => h.id === hid)) throw bad('That person does not vote on this motion.');
     if (!['yes', 'no', 'abstain'].includes(b.vote)) throw bad('Choose yes, no or abstain.');
+    if (db.get("SELECT 1 x FROM signatures WHERE entity='motion' AND entity_id=? AND holder_id=?", id, hid)) throw bad(`${nameOf(hid)} has signed this vote, so it cannot be changed.`);
     db.tx(() => {
       const prev = db.get('SELECT vote FROM votes WHERE motion_id=? AND holder_id=?', id, hid);
       db.run('INSERT INTO votes(motion_id,holder_id,vote,recorded_at) VALUES(?,?,?,?) ON CONFLICT(motion_id,holder_id) DO UPDATE SET vote=excluded.vote, recorded_at=excluded.recorded_at', id, hid, b.vote, db.nowIso());

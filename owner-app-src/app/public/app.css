@@ -111,3 +111,15 @@ dialog .dh { padding: 16px 20px; border-bottom: 1px solid var(--line); display: 
 }
 @media print { .side, .top, .btn, .toasts { display: none !important; } .main { padding: 0; } body { background: #fff; } }
 [hidden] { display: none !important; }
+
+/* ---- electronic signatures ---- */
+.sigpad { display: block; width: 100%; max-width: 560px; height: 180px; background: #fff; border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; }
+.sigimg { height: 56px; max-width: 220px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
+.sigtyped { font-family: "Snell Roundhand", "Segoe Script", "Brush Script MT", cursive; font-size: 1.5rem; padding: 2px 12px; background: #fff; color: #111; border: 1px solid var(--line); border-radius: 6px; }
+.sigstate { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.agree { font-size: .85rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+.warnbox { border: 1px solid var(--warn); background: var(--warn-soft); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: .92rem; }
+.bar { height: 12px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; display: flex; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.bar > i.b2 { background: var(--ok); }
+.bar > i.b3 { background: var(--warn); }

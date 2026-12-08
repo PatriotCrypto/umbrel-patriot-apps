@@ -9,7 +9,7 @@ const { parseCsv, addMonths } = require('../lib/util');
 
 // Obviously fake figures, only for testing the math.
 const RULES = { min_price_cents: 100000000, interest_rate_pct: 5, standard_term_years: 10, payment_cap_multiple: 1.5, disability_lump_months: 12,
-  cash_floor_cents: 1000000, payroll_need_cents: 1500000, disability_trigger_days: 100, disability_reset_days: 30 };
+  cash_floor_cents: 1000000, payroll_need_cents: 1500000 };
 
 test('death buyout: greater of pro-rata or minimum price', () => {
   const lo = buyout.estimate({ kind: 'death', fmv_cents: 100000000, pct: 40, salary_cents: 20000000, cash_cents: 0, insurance_cents: 0 }, RULES);
@@ -43,17 +43,6 @@ test('calculator refuses to run until terms are entered', () => {
   assert.throws(() => buyout.estimate({ kind: 'death', fmv_cents: 1, pct: 10, salary_cents: 1 }, { ...RULES, interest_rate_pct: null }), /interest rate/);
 });
 
-test('disability day count accumulates and resets after enough days back at work', () => {
-  const eps = [{ start_date: '2026-01-01', end_date: '2026-02-09' }, { start_date: '2026-02-20', end_date: null }];
-  const s = comp.disabilityStatus(eps, RULES, '2026-03-01');
-  assert.equal(s.days, 40 + 10); assert.ok(s.ongoing); assert.equal(s.exceeded, false);
-  const reset = comp.disabilityStatus([{ start_date: '2026-01-01', end_date: '2026-02-09' }, { start_date: '2026-04-15', end_date: null }], RULES, '2026-04-20');
-  assert.equal(reset.days, 6, 'gap of 64 days >= reset of 30, so the first stretch no longer counts');
-  const over = comp.disabilityStatus([{ start_date: '2026-01-01', end_date: null }], RULES, '2026-04-15');
-  assert.ok(over.exceeded); assert.equal(over.days, 105);
-  const done = comp.disabilityStatus([{ start_date: '2026-01-01', end_date: '2026-01-20' }], RULES, '2026-03-15');
-  assert.equal(done.days, 0, 'back at work long enough: count is zero');
-});
 test('cash alert uses the higher of floor and payroll need', () => {
   assert.equal(comp.cashStatus({ amount_cents: 1200000, as_of_date: 'x' }, RULES).state, 'low');
   assert.equal(comp.cashStatus({ amount_cents: 2000000, as_of_date: 'x' }, RULES).state, 'ok');

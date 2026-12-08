@@ -2,19 +2,22 @@ manifestVersion: 1
 id: patriot-owner-app
 category: finance
 name: Minute Book
-version: "0.1.0"
+version: "0.2.0"
 tagline: "A private record book for the owners of a closely held company."
 description: >-
   Minute Book is the corporate record book and owner-governance tool for a small company with a few owners. It runs only on
-  your own Umbrel, has one login (password plus an optional authenticator code), and makes no outside network calls.
+  your own Umbrel, has one login (password plus an optional authenticator code), and makes no outside network calls (it only talks to the Mempool app on your own Umbrel).
 
 
   Keep the share register with a dated, document-linked history of every issuance, transfer and redemption, and see the cap
   table as of any date. Store signed agreements, amendments, loan and insurance papers in a vault that keeps every version and
-  never overwrites a file, with full-text search. Log amendments, draft written consents to print and sign, and keep meeting
-  minutes. Record each owner's vote, and a motion cannot be marked passed without every yes vote and a signed document. Track
-  deadlines, cash on hand, emergency payroll draws and disability days, and run a reference buyout estimate. Every change goes
-  into an append-only, hash-chained audit log, and encrypted backups download to a file you keep.
+  never overwrites a file, with full-text search. Log amendments, draft written consents and keep meeting
+  minutes, and have every owner sign on screen, so nothing needs to be printed and scanned. Record each owner's vote, and a
+  motion cannot be marked passed without every yes vote and a signed record. Keep a line of credit register (withdrawals with
+  their purpose, vote and signatures, and payments), a Bitcoin treasury record of wallets, devices and where backups are kept
+  (never the secrets themselves) with balances read from your own Mempool app, and an emergency fund tracker. Track deadlines,
+  petty cash and emergency payroll draws, and run a reference buyout estimate. Every change goes into an append-only,
+  hash-chained audit log, and encrypted backups download to a file you keep.
 
 
   The app ships with no company details. Names, share counts and agreement terms are typed into the app after install and
@@ -28,8 +31,9 @@ port: 3937
 gallery: []
 path: ""
 releaseNotes: >-
-  First release. Share register with as-of cap table and exports, document vault with versions and full-text search, amendments and written consents, meeting minutes, voting checks with deadlock tracking, compliance reminders, cash alert, emergency payroll draw log, disability day count, buyout estimate, append-only audit log, and encrypted backups.
+  Electronic signatures on consents, votes, meeting minutes and amendments, with a signed copy stored automatically. New line of credit register with purpose, vote and signatures for each withdrawal. New Bitcoin treasury record (wallets, devices, where backups are kept) with balances from your Mempool app and a Refresh button. New emergency fund tracker. Cash is now petty cash. The disability day tracker was removed.
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
-dependencies: []
+dependencies:
+  - mempool
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-owner-app/icon.svg

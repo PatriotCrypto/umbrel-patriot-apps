@@ -14,7 +14,6 @@ const RULE_SPEC = {
   min_price_cents: { min: 0, int: true }, interest_rate_pct: { min: 0, max: 100 }, standard_term_years: { min: 1, max: 100, int: true },
   payment_cap_multiple: { min: 0.01, max: 100 }, disability_lump_months: { min: 0, max: 120 }, cash_floor_cents: { min: 0, int: true },
   payroll_need_cents: { min: 0, int: true }, draw_notice_hours: { min: 0, max: 1000 }, draw_repayment_months: { min: 1, max: 120, int: true },
-  disability_trigger_days: { min: 1, max: 3650, int: true }, disability_reset_days: { min: 1, max: 3650, int: true },
   insurance_review_months: { min: 1, max: 240, int: true }, authorized_shares: { min: 1, int: true }
 };
 
@@ -214,18 +213,19 @@ module.exports = function register(route) {
     const reminders = db.all("SELECT * FROM reminders WHERE status='open' ORDER BY due_date IS NULL, due_date LIMIT 50").map((r) => ({ ...r, days: r.due_date ? daysBetween(today, r.due_date) : null }));
     const motions = db.all("SELECT id,title,status FROM motions WHERE status IN ('open','deadlocked') ORDER BY id DESC");
     const steps = db.all(`SELECT s.*, m.title motion_title FROM deadlock_steps s JOIN motions m ON m.id=s.motion_id WHERE s.completed_date IS NULL AND m.status='deadlocked' ORDER BY s.due_date`);
-    const disability = [];
-    for (const h of db.all('SELECT * FROM holders')) {
-      const eps = db.all('SELECT * FROM disability_episodes WHERE holder_id=?', h.id);
-      if (!eps.length) continue;
-      const st = comp.disabilityStatus(eps, rules, today);
-      if (st.days > 0) disability.push({ holder_id: h.id, name: h.name, ...st });
-    }
     const draws = db.all('SELECT * FROM payroll_draws').map((d) => ({ d, s: comp.drawStatus(d, db.all('SELECT * FROM draw_repayments WHERE draw_id=?', d.id), rules, today) }))
       .filter((x) => x.s.outstanding_cents > 0).map((x) => ({ id: x.d.id, draw_at: x.d.draw_at, amount_cents: x.d.amount_cents, ...x.s }));
     const rulesMissing = Object.entries(rules).filter(([k, v]) => v === null && k !== 'authorized_shares').length;
+    const locMod = require('./loc'); const facility = locMod.facilityOf(); const locTotals = locMod.totals(facility);
+    const locDraws = db.all('SELECT d.id,d.draw_date,d.amount_cents,d.purpose,d.motion_id,m.status mstatus FROM loc_draws d LEFT JOIN motions m ON m.id=d.motion_id WHERE d.voided=0 ORDER BY d.id DESC');
+    const locNoVote = locDraws.filter((d) => d.mstatus !== 'passed').length;
+    const fund = require('./fund').summary();
+    const tr = require('./treasury').overview();
     return {
-      today, cap, cash, reminders, motions, steps, disability, draws, rulesMissing, holders: db.get('SELECT COUNT(*) c FROM holders').c,
+      loc: { has: !!(facility.credit_limit_cents != null || locDraws.length), totals: locTotals, limit_cents: facility.credit_limit_cents, no_vote: locNoVote },
+      fund: { state: fund.state, total_cents: fund.total_cents, months: fund.months_covered, min_target_cents: fund.min_target_cents, max_target_cents: fund.max_target_cents },
+      treasury: { sats: tr.total_sat, value_cents: tr.value_cents, due_checks: tr.due_checks.length, wallets: tr.wallets.length, last_refresh: tr.mempool.last },
+      today, cap, cash, reminders, motions, steps, draws, rulesMissing, holders: db.get('SELECT COUNT(*) c FROM holders').c,
       docs: db.get('SELECT COUNT(DISTINCT series_id) c FROM documents').c, last_backup_at: db.getSetting('last_backup_at'),
       audit: db.get('SELECT COUNT(*) c FROM audit_log').c,
       recent: db.all('SELECT id,ts,action,entity,summary FROM audit_log ORDER BY id DESC LIMIT 8')

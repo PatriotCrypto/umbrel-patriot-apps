@@ -101,7 +101,7 @@ function start() {
   fs.mkdirSync(db.DATA_DIR, { recursive: true });
   if (backup.applyPendingRestore()) console.log('Restored from backup. The previous data was kept in a pre-restore folder.');
   db.open();
-  for (const f of ['core', 'ledger', 'vault', 'governance', 'compliance']) require('./routes/' + f)(route, { sendJson });
+  for (const f of ['core', 'ledger', 'vault', 'governance', 'compliance', 'signing', 'loc', 'treasury', 'fund']) require('./routes/' + f)(route, { sendJson });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {

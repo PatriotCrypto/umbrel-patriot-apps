@@ -2,6 +2,7 @@ import { get, post, put } from '../api.js';
 import { h, pageHead, card, table, statusBadge, badge, modal, form, fail, toast, money, dateFmt, today, disclaimer, clear, alertBox } from '../ui.js';
 import { rerender, state } from '../app.js';
 import { docPicker } from './shared.js';
+import { signPanel } from './sign.js';
 
 export default async function render(root) {
   const rows = await get('/api/motions');
@@ -35,13 +36,15 @@ async function detail(id) {
   function draw() {
     clear(body);
     const open = ['open', 'deadlocked'].includes(m.status);
+    const sigHost = h('div', {}); signPanel('motion', id, { onChange: refresh }).then((p) => sigHost.append(p)).catch(() => sigHost.append(h('p', { class: 'muted' }, 'Signatures could not be loaded.')));
     body.append(h('div', { class: 'row' }, statusBadge(m.status), m.category ? badge(m.category.name, 'info') : null, m.unanimous_required ? badge('Unanimous vote required', 'warn') : null, m.amount_cents ? badge(money(m.amount_cents)) : null),
       m.description ? h('p', {}, m.description) : null,
       m.unanimous_required ? h('p', { class: 'small muted' }, m.over_threshold ? 'This amount is over the threshold for this decision type, so it needs a unanimous vote regardless of the amount.' : 'This type of decision needs a unanimous vote regardless of the amount.') : null,
       h('h3', {}, 'Votes'),
       h('div', {}, m.votes.map((v) => h('div', { class: 'sig' }, h('b', {}, v.name), open ? h('div', { class: 'vote' }, ['yes', 'no', 'abstain'].map((o) => h('button', { class: o + (v.vote === o ? ' on' : ''), onclick: () => vote(v.holder_id, o) }, o[0].toUpperCase() + o.slice(1)))) : (v.vote ? badge(v.vote, v.vote === 'yes' ? 'ok' : v.vote === 'no' ? 'bad' : 'warn') : badge('none'))))),
+      h('h3', {}, 'Signatures'), sigHost,
       h('h3', {}, 'Signed document'),
-      m.signed_document ? h('div', { class: 'row' }, h('a', { href: `/api/documents/${m.signed_document.id}/file`, target: '_blank', rel: 'noopener' }, `${m.signed_document.title} (v${m.signed_document.version})`), statusBadge(m.signed_document.status)) : h('p', { class: 'muted' }, 'None attached yet.'),
+      m.signed_document ? h('div', { class: 'row' }, h('a', { href: `/api/documents/${m.signed_document.id}/file`, target: '_blank', rel: 'noopener' }, `${m.signed_document.title} (v${m.signed_document.version})`), statusBadge(m.signed_document.status)) : h('p', { class: 'muted' }, 'None attached yet. Once every owner has voted and signed above, the signed copy is stored automatically.'),
       h('div', { class: 'row' }, m.status !== 'withdrawn' ? h('button', { class: 'btn sm', onclick: attach }, m.signed_document ? 'Change document' : 'Attach signed document') : null,
         m.resolution ? h('span', { class: 'small muted' }, `Linked consent: ${m.resolution.number} (${m.resolution.status.replace('_', ' ')})`) : null));
     if (open) {
