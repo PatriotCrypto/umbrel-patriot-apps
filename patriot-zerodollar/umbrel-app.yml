@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-zerodollar
 category: finance
 name: ZeroDollar
-version: "0.4.0"
+version: "0.5.0"
 tagline: Zero-based budgeting that lives on your node
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-zerodollar/icon.png
 description: >-
@@ -29,7 +29,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  New: read your Bitcoin wallet balances straight from your own Electrs app (Bitcoin page, Lookups). It is faster and more reliable than going through Mempool. Also new: live progress while a wallet is being checked, and more patient Mempool lookups if you keep using that.
+  New: add a Bitkey (or other 2-of-3 multisig) wallet to the Bitcoin page by pasting its wallet descriptor, and ZeroDollar shows the live balance through your Electrs app. Only public keys are used, so nothing can be spent. Plain addresses and xpub, ypub and zpub keys work as before.
 widgets:
   - id: left
     type: text-with-progress

@@ -16,8 +16,8 @@ import { parseStatement } from './lib/parsers.js';
 import * as S from './lib/statements.js';
 import { simulate } from './lib/debt.js';
 import { paycheckPlan, dueThisWeek, cleanPaychecks, autoPaychecks, splitEvenly } from './lib/paycheck.js';
-import { classifyInput, scanXpub, lookupAddress, fetchPrice, normalizeApi } from './lib/bitcoin.js';
-import { normalizeElectrs, openElectrum, electrumLookup, scanXpubElectrum } from './lib/electrum.js';
+import { classifyInput, scanMultisig, scanXpub, lookupAddress, fetchPrice, normalizeApi } from './lib/bitcoin.js';
+import { normalizeElectrs, openElectrum, electrumLookup, scanXpubElectrum, scanMultisigElectrum } from './lib/electrum.js';
 import { netWorthNow, snapshotMonth, goalProgress, cleanAsset, cleanLiability, cleanGoal, btcValue, csvRows, ASSET_CATS, LIABILITY_CATS } from './lib/networth.js';
 import { insights, resolveRange } from './lib/insights.js';
 import { parseEveryDollar, planImport, applyImport, monthFromFileName } from './lib/everydollar.js';
@@ -357,7 +357,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
   });
 
   /* -------------------------------------------------------------- bitcoin */
-  const walletView = (w) => ({ id: w.id, name: w.name, kind: w.xpub ? 'xpub' : w.address ? 'address' : 'manual', script: w.script, hint: w.xpub ? w.xpub.slice(0, 8) + '…' + w.xpub.slice(-6) : w.address ? w.address.slice(0, 8) + '…' + w.address.slice(-6) : '', manualSats: w.manualSats || 0, last: w.last || null });
+  const walletView = (w) => ({ id: w.id, name: w.name, kind: w.multisig ? 'multisig' : w.xpub ? 'xpub' : w.address ? 'address' : 'manual', script: w.script, hint: w.multisig ? `${w.multisig.m}-of-${w.multisig.keys.length}` : w.xpub ? w.xpub.slice(0, 8) + '…' + w.xpub.slice(-6) : w.address ? w.address.slice(0, 8) + '…' + w.address.slice(-6) : '', manualSats: w.manualSats || 0, last: w.last || null });
   const btcView = () => {
     const v = btcValue(st());
     return { wallets: st().wallets.map(walletView), price: v.price, currency: v.currency, priceAt: v.priceAt, sats: v.sats, cents: v.cents, hasPrice: v.hasPrice, lookups: st().settings.btcLookups, electrs: st().settings.btcElectrs || '', api: (() => { try { return normalizeApi(st().settings.btcApi); } catch { return st().settings.btcApi; } })() };
@@ -373,11 +373,15 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
       w.manualSats = n;
     } else {
       const c = classifyInput(req.body?.input);
-      if (c.kind === 'xpub') {
+      if (c.kind === 'multisig') {
+        w.multisig = c.multisig;
+        w.script = 'wsh-sortedmulti';
+        w.msId = c.value;
+      } else if (c.kind === 'xpub') {
         w.xpub = c.value;
         w.script = c.script;
       } else w.address = c.value;
-      if (st().wallets.some((x) => (x.xpub || x.address) === c.value)) throw new HttpError(409, 'That wallet is already tracked');
+      if (st().wallets.some((x) => (x.xpub || x.address || x.msId) === c.value)) throw new HttpError(409, 'That wallet is already tracked');
     }
     store.update((s) => s.wallets.push(w));
     res.status(201).json(btcView());
@@ -417,8 +421,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
     if (!set.btcLookups) throw bad('Lookups are turned off. Turn them on in Bitcoin settings, or enter amounts by hand.');
     const fetchImpl = app.locals.fetch || fetch;
     const base = normalizeApi(set.btcApi); // older saved addresses may be missing /api
-    const jobs = st().wallets.filter((w) => w.xpub || w.address);
-    const prog = { running: true, phase: 'wallets', startedAt: Date.now(), activityAt: Date.now(), wallets: jobs.map((w) => ({ id: w.id, name: w.name, kind: w.xpub ? 'xpub' : 'address', checked: 0, done: false })) };
+    const jobs = st().wallets.filter((w) => w.xpub || w.address || w.multisig);
+    const prog = { running: true, phase: 'wallets', startedAt: Date.now(), activityAt: Date.now(), wallets: jobs.map((w) => ({ id: w.id, name: w.name, kind: w.multisig ? 'multisig' : w.xpub ? 'xpub' : 'address', checked: 0, done: false })) };
     btcProgress = prog;
     const mark = (id, patch) => { const x = prog.wallets.find((q) => q.id === id); if (x) Object.assign(x, patch); prog.activityAt = Date.now(); };
     let results, price = null, priceError = null;
@@ -430,10 +434,11 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
       results = await Promise.all(jobs.map(async (w) => {
         try {
           if (set.btcElectrs && !ec) throw new Error(ecError);
+          const onProgress = (p) => mark(w.id, { checked: p.checked });
           const r = ec
-            ? (w.xpub ? await scanXpubElectrum(ec, w.xpub, w.script, { onProgress: (p) => mark(w.id, { checked: p.checked }) }) : await electrumLookup(ec, w.address))
-            : (w.xpub ? await scanXpub(base, w.xpub, w.script, { fetch: fetchImpl, onProgress: (p) => mark(w.id, { checked: p.checked }) }) : await lookupAddress(base, w.address, { fetch: fetchImpl }));
-          mark(w.id, { done: true, checked: w.xpub ? r.checked ?? 0 : 1 });
+            ? (w.multisig ? await scanMultisigElectrum(ec, w.multisig, { onProgress }) : w.xpub ? await scanXpubElectrum(ec, w.xpub, w.script, { onProgress }) : await electrumLookup(ec, w.address))
+            : (w.multisig ? await scanMultisig(base, w.multisig, { fetch: fetchImpl, onProgress }) : w.xpub ? await scanXpub(base, w.xpub, w.script, { fetch: fetchImpl, onProgress }) : await lookupAddress(base, w.address, { fetch: fetchImpl }));
+          mark(w.id, { done: true, checked: w.xpub || w.multisig ? r.checked ?? 0 : 1 });
           return [w.id, { confirmed: r.confirmed, pending: r.pending, txCount: r.txCount, at: new Date().toISOString() }];
         } catch (e) {
           mark(w.id, { done: true, failed: true });

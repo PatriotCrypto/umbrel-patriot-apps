@@ -4,7 +4,7 @@ import net from 'node:net';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { bech32, bech32m, createBase58check } from '@scure/base';
-import { deriveAddress } from './bitcoin.js';
+import { deriveAddress, multisigDeriver, scanDerived } from './bitcoin.js';
 
 const b58c = createBase58check(sha256);
 
@@ -124,7 +124,12 @@ export async function openElectrum(hostPort, opts) {
 }
 
 export async function electrumLookup(client, address) {
-  const sh = addressToScripthash(address);
+  return electrumLookupHash(client, addressToScripthash(address));
+}
+
+export const scriptToScripthash = (script) => bytesToHex(sha256(script).reverse());
+
+async function electrumLookupHash(client, sh) {
   const [hist, bal] = await Promise.all([
     client.request('blockchain.scripthash.get_history', [sh]),
     client.request('blockchain.scripthash.get_balance', [sh]),
@@ -154,4 +159,10 @@ export async function scanXpubElectrum(client, xpub, script, { gap = 20, maxPerC
     }
   }
   return { confirmed, pending, txCount, used, checked };
+}
+
+/** Multisig (e.g. Bitkey) wallet: asks Electrs about each derived script directly. */
+export function scanMultisigElectrum(client, ms, opts = {}) {
+  const derive = multisigDeriver(ms);
+  return scanDerived((c, i) => scriptToScripthash(derive(c, i).script), (sh) => electrumLookupHash(client, sh), { batch: 10, ...opts });
 }

@@ -33,12 +33,16 @@ export function normalizeApi(url) {
 export function classifyInput(text) {
   const value = String(text ?? '').trim();
   if (!value) throw httpError('Enter a Bitcoin address or an extended public key (xpub, ypub or zpub).');
-  if (PRV_RE.test(value) || WIF_RE.test(value) || /^[xyzt]prv/.test(value)) {
+  if (PRV_RE.test(value) || WIF_RE.test(value) || /[xyzt]prv[1-9A-HJ-NP-Za-km-z]{20}/.test(value)) {
     throw httpError('That looks like a PRIVATE key. Never enter private keys here (or anywhere online). Use only a public address or an xpub/ypub/zpub.');
   }
   const words = value.split(/\s+/);
   if (words.length >= 12 && words.length <= 24 && words.every((w) => /^[a-z]+$/.test(w))) {
     throw httpError('That looks like a seed phrase. Never enter a seed phrase here (or anywhere online). Use only a public address or an xpub/ypub/zpub.');
+  }
+  if (/sortedmulti\s*\(|\bwsh\s*\(|^\s*(external|internal)\s*:/i.test(value)) {
+    const ms = parseMultisigDescriptor(value);
+    return { kind: 'multisig', value: `${ms.m}:${ms.keys.join(',')}`, multisig: ms };
   }
   if (XPUB_RE.test(value)) {
     try { HDKey.fromExtendedKey(value, { private: 0, public: XVERS[value.slice(0, 4)] }); } // verifies the checksum
@@ -55,6 +59,79 @@ export function deriveAddress(xpub, script, chain, index) {
   if (script === 'wpkh') return bech32.encode('bc', [0, ...bech32.toWords(h)]);
   if (script === 'sh-wpkh') return b58c.encode(new Uint8Array([0x05, ...hash160(new Uint8Array([0x00, 0x14, ...h]))]));
   return b58c.encode(new Uint8Array([0x00, ...h]));
+}
+
+// ---- Multisig (e.g. a Bitkey wallet): wsh(sortedmulti(M, [fingerprint/path]xpub/0/*, ...)) ----
+// Accepts the descriptor text as exported by the wallet app (one or both of its "External" and "Internal" lines).
+// Only public keys are read. Addresses for both chains (0 = receiving, 1 = change) are scanned.
+const MS_DESC_RE = /wsh\(\s*sortedmulti\(\s*(\d+)\s*,([^()]*)\)\s*\)/gi;
+const MS_KEY_RE = /^(?:\[[^\]]*\])?(xpub[1-9A-HJ-NP-Za-km-z]{100,112})\/(?:\d+|<\d+;\d+>)\/\*$/;
+
+export function parseMultisigDescriptor(text) {
+  const found = [...String(text ?? '').matchAll(MS_DESC_RE)];
+  if (!found.length) throw httpError('That looks like a wallet descriptor, but only the "wsh(sortedmulti(...))" kind (used by Bitkey) is supported. Copy the whole line from the export file.');
+  let first = null;
+  for (const m of found) {
+    const need = Number(m[1]);
+    const keys = m[2].split(',').map((k) => k.trim().replace(/#[a-z0-9]{8}$/i, ''));
+    const xpubs = keys.map((k) => (MS_KEY_RE.exec(k) || [])[1]);
+    if (xpubs.some((x) => !x)) throw httpError('One of the keys in that descriptor is not a valid xpub with a /0/* or /1/* ending. Copy the whole line from the export file.');
+    for (const x of xpubs) {
+      try { HDKey.fromExtendedKey(x, { private: 0, public: XVERS.xpub }); } // verifies the checksum
+      catch { throw httpError('One of the keys in that descriptor is not valid (check for a typo or missing characters).'); }
+    }
+    if (need < 1 || need > xpubs.length || xpubs.length > 15) throw httpError('That descriptor does not look right (the required signatures do not match the number of keys).');
+    const cur = { m: need, keys: [...new Set(xpubs)].sort() };
+    if (cur.keys.length !== xpubs.length) throw httpError('That descriptor repeats the same key twice.');
+    if (first && (first.m !== cur.m || first.keys.join() !== cur.keys.join())) throw httpError('The two lines of that descriptor use different keys. Paste the lines from a single export.');
+    first = cur;
+  }
+  return first;
+}
+
+const cmpBytes = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+
+/** Returns a function (chain, index) -> { script (scriptPubKey bytes), address } for a sortedmulti P2WSH wallet. */
+export function multisigDeriver(ms) {
+  const roots = ms.keys.map((x) => HDKey.fromExtendedKey(x, { private: 0, public: XVERS.xpub }));
+  const chains = new Map();
+  return (chain, index) => {
+    if (!chains.has(chain)) chains.set(chain, roots.map((r) => r.deriveChild(chain)));
+    const pubs = chains.get(chain).map((k) => k.deriveChild(index).publicKey).sort(cmpBytes);
+    const witnessScript = new Uint8Array([0x50 + ms.m, ...pubs.flatMap((p) => [p.length, ...p]), 0x50 + pubs.length, 0xae]);
+    const program = sha256(witnessScript);
+    return { script: new Uint8Array([0x00, 0x20, ...program]), address: bech32.encode('bc', [0, ...bech32.toWords(program)]) };
+  };
+}
+
+/** Shared gap-limit scan: derive(chain, index) gives an item, lookup(item) gives { confirmed, pending, txCount }. */
+export async function scanDerived(derive, lookup, { gap = 20, maxPerChain = 400, batch = 10, onProgress } = {}) {
+  let confirmed = 0, pending = 0, txCount = 0, used = 0, checked = 0;
+  for (const chain of [0, 1]) {
+    let i = 0, run = 0;
+    while (run < gap && i < maxPerChain) {
+      const n = Math.min(batch, maxPerChain - i);
+      const items = Array.from({ length: n }, (_, k) => derive(chain, i + k));
+      let res;
+      try {
+        res = await Promise.all(items.map((it) => lookup(it)));
+      } catch (e) {
+        if (checked) e.message += ` (${checked} address${checked === 1 ? '' : 'es'} were checked before this)`;
+        throw e;
+      }
+      for (const r of res) {
+        i++; checked++;
+        if (r.txCount > 0) { run = 0; used++; confirmed += r.confirmed; pending += r.pending; txCount += r.txCount; } else run++;
+      }
+      if (onProgress) onProgress({ checked, used });
+    }
+  }
+  return { confirmed, pending, txCount, used, checked };
+}
+
+export function scanMultisig(api, ms, { fetch: f = globalThis.fetch, retryDelayMs = 1500, batch = 2, ...rest } = {}) {
+  const derive = multisigDeriver(ms);
+  return scanDerived((c, i) => derive(c, i).address, (a) => lookupAddress(api, a, { fetch: f, retryDelayMs }), { batch, ...rest });
 }
 
 const NET_HINT = {

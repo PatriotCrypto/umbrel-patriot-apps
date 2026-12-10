@@ -23,7 +23,7 @@ export async function render(root, ctx) {
     statusMain.textContent = p.phase === 'price'
       ? 'Getting the Bitcoin price…'
       : busy.length
-        ? `Checking ${busy.map((w) => `${w.name}${w.kind === 'xpub' ? ` (${w.checked} address${w.checked === 1 ? '' : 'es'} so far)` : ''}`).join(', ')}…`
+        ? `Checking ${busy.map((w) => `${w.name}${w.kind === 'xpub' || w.kind === 'multisig' ? ` (${w.checked} address${w.checked === 1 ? '' : 'es'} so far)` : ''}`).join(', ')}…`
         : 'Finishing up…';
     statusSub.textContent = `Working for ${clock(p.now - p.startedAt)}${p.wallets.length > 1 ? ` · ${done} of ${p.wallets.length} wallets done` : ''}. ` +
       (idle > 10000 ? 'Mempool is taking a while to answer. That is normal right after it restarts. ZeroDollar is still waiting.' : 'This can take a few minutes the first time.');
@@ -61,11 +61,11 @@ export async function render(root, ctx) {
     d.wallets.length ? d.wallets.map((w) => {
       const l = w.last;
       const sats = (l?.confirmed || 0) + (w.manualSats || 0);
-      const sub = w.kind === 'manual' ? 'Entered by hand' : `${w.kind === 'xpub' ? 'Extended public key' : 'Address'} ${w.hint}${l?.at ? ` · checked ${ago(l.at)}` : ' · not checked yet'}${l?.pending ? ` · ${btc(l.pending)} pending` : ''}${l?.txCount ? ` · ${l.txCount} transactions` : ''}`;
+      const sub = w.kind === 'manual' ? 'Entered by hand' : `${w.kind === 'multisig' ? 'Multisig wallet' : w.kind === 'xpub' ? 'Extended public key' : 'Address'} ${w.hint}${l?.at ? ` · checked ${ago(l.at)}` : ' · not checked yet'}${l?.pending ? ` · ${btc(l.pending)} pending` : ''}${l?.txCount ? ` · ${l.txCount} transactions` : ''}`;
       return h('div', { class: 'txmini', tabIndex: 0, role: 'button', onclick: () => walletForm(w, ctx), onkeydown: (e) => e.key === 'Enter' && walletForm(w, ctx) },
         h('div', { class: 'who' }, h('b', null, w.name), h('span', { class: 'mono' }, sub), l?.error ? h('span', { style: { color: 'var(--bad)' } }, `Last check failed: ${l.error}`) : null),
         h('span', { class: 'amt num' }, `₿ ${btc(sats)}`));
-    }) : h('div', { class: 'empty' }, h('h3', null, 'No wallets yet'), 'Add a public address or an extended public key (xpub, ypub, zpub), or type in an amount by hand.'));
+    }) : h('div', { class: 'empty' }, h('h3', null, 'No wallets yet'), 'Add a public address, an extended public key (xpub, ypub, zpub), a Bitkey wallet descriptor, or type in an amount by hand.'));
 
   const api_ = h('input', { value: d.api, placeholder: 'https://mempool.space/api' });
   const electrs = h('input', { value: d.electrs || '', placeholder: 'e.g. 192.168.1.50:50001', spellcheck: false, autocomplete: 'off', class: 'mono' });
@@ -85,11 +85,11 @@ export async function render(root, ctx) {
 
 function walletForm(w, ctx) {
   const name = h('input', { value: w?.name || '', maxLength: 40, autofocus: true, placeholder: 'e.g. Cold storage' });
-  const input = h('input', { placeholder: 'bc1… address, or xpub / ypub / zpub', spellcheck: false, autocomplete: 'off', class: 'mono' });
+  const input = h('input', { placeholder: 'bc1… address, xpub / ypub / zpub, or wallet descriptor', spellcheck: false, autocomplete: 'off', class: 'mono' });
   const sats = h('input', { inputMode: 'numeric', placeholder: 'Satoshis, e.g. 2500000', value: w?.manualSats || '' });
   const kind = w?.kind || 'address';
   const body = [h('label', { class: 'f' }, 'Name', name)];
-  if (!w) body.push(h('label', { class: 'f' }, 'Public address or extended public key', input), h('div', { class: 'muted', style: { fontSize: '13px' } }, 'or leave that empty and enter an amount by hand:'), h('label', { class: 'f' }, 'Amount in satoshis (1 bitcoin = 100,000,000)', sats),
+  if (!w) body.push(h('label', { class: 'f' }, 'Public address, extended public key, or wallet descriptor', input), h('div', { class: 'muted', style: { fontSize: '13px' } }, 'or leave that empty and enter an amount by hand:'), h('label', { class: 'f' }, 'Amount in satoshis (1 bitcoin = 100,000,000)', sats),
     h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, 'Never paste a seed phrase or private key. They are refused, and nobody legitimate needs them to show a balance.'));
   else if (kind === 'manual') body.push(h('label', { class: 'f' }, 'Amount in satoshis', sats));
   else body.push(h('p', { class: 'muted mono', style: { margin: 0 } }, `${w.hint}`));
