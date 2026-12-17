@@ -1,0 +1,42 @@
+manifestVersion: 1
+id: patriot-wallet
+category: bitcoin
+name: Patriot Wallet
+version: "0.1.0"
+tagline: A beautiful Bitcoin wallet for your node and your hardware wallets
+icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-wallet/icon.svg
+description: >-
+  Patriot Wallet is a Bitcoin wallet that runs on your own Umbrel and works with the hardware wallets you already own.
+  It is built around your node: Bitcoin Node sends your transactions, Electrs finds your history, and Mempool gives
+  live fees, prices and a link to every transaction.
+
+
+  It never holds a private key. Your Trezor, OneKey, Coldcard, Jade, BitBox02, Ledger or any device that signs a PSBT file
+  keeps the keys; Patriot Wallet builds the transaction and asks the device to sign. Plug the device into the Umbrel, or
+  sign air-gapped with a file.
+
+
+  Make a one-key wallet or a shared (multisig) wallet, such as a 2 of 3 for a business treasury or family savings.
+  Partly signed transactions wait on the home screen until enough people sign. Every wallet comes with a backup file,
+  and shared wallets also get a Coldcard setup file.
+
+
+  Four looks (Aurora, Daylight, Umbrel and Cold Storage), amounts in BTC, sats or dollars, hide balances for screen
+  sharing, and a phone layout. Patriot Wallet talks only to apps on this Umbrel. The one exception is a Jade unlocked over
+  USB, which checks its PIN with Blockstream's PIN server, as it does in every wallet app.
+developer: PatriotCrypto
+website: https://github.com/PatriotCrypto/umbrel-patriot-apps
+repo: https://github.com/PatriotCrypto/umbrel-patriot-apps
+support: https://github.com/PatriotCrypto/umbrel-patriot-apps/issues
+port: 3961
+gallery: []
+path: ""
+dependencies:
+  - bitcoin
+  - electrs
+  - mempool
+releaseNotes: >-
+  First release. One-key and shared (multisig) wallets, signing with hardware wallets over USB or with files, receive with
+  QR codes and on-device address checks, backup and Coldcard setup files, and four looks.
+submitter: PatriotCrypto
+submission: https://github.com/PatriotCrypto/umbrel-patriot-apps

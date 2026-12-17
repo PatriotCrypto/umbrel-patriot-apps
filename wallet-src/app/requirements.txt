@@ -1,0 +1,27 @@
+# Pinned. bdkpython is installed separately (see Dockerfile): ready-made for x86-64, built from source for ARM.
+fastapi==0.128.0
+starlette==0.50.0
+uvicorn==0.38.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+segno==1.6.6
+hidapi==0.16.0
+libusb1==3.4.0
+pyserial==3.5
+cbor2==5.9.0
+noiseprotocol==0.3.1
+cryptography==51.0.1
+protobuf==7.37.0
+ecdsa==0.19.2
+mnemonic==0.21
+pyaes==1.6.1
+semver==3.2.2
+typing_extensions==4.16.0
+# Jade unlocks through Blockstream's PIN server over HTTPS
+requests==2.34.2
+urllib3==2.8.1
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+# HWI (hardware wallet interface) from the Bitcoin Core project, pinned to a reviewed commit
+hwi @ https://github.com/bitcoin-core/HWI/archive/e63a0af2bf5c7c60b8cc71d99aba59068e8be0f0.tar.gz

@@ -2,7 +2,7 @@
 
 # Patriot Apps
 
-**Seventeen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
+**Eighteen self-hosted apps for your Umbrel. One store, no accounts, no cloud.**
 
 Everything you put in these apps stays on your own server.
 
@@ -52,6 +52,9 @@ Umbrel re-checks community stores every so often, so a new app or update can tak
     <td align="center"><a href="#constellation"><img src="constellation-src/app/public/icon.svg" width="84" alt="Constellation"><br><b>Constellation</b></a><br><sub>Your network in 3D</sub></td>
     <td align="center"><a href="#studio-notebook"><img src="patriot-studio-notebook/icon.svg" width="84" alt="Studio Notebook"><br><b>Studio Notebook</b></a><br><sub>Songwriting and word tools</sub></td>
     <td align="center"><a href="#block-hunter"><img src="patriot-blockhunter/icon.svg" width="84" alt="Block Hunter"><br><b>Block Hunter</b></a><br><sub>Solo mining pool dashboard</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><a href="#patriot-wallet"><img src="patriot-wallet/icon.svg" width="84" alt="Patriot Wallet"><br><b>Patriot Wallet</b></a><br><sub>Bitcoin wallet for your node</sub></td>
   </tr>
 </table>
 
@@ -230,6 +233,21 @@ Both of you need the Tailscale app on your Umbrels; the [README](uplink-src/READ
 ---
 
 ## Bitcoin and mining
+
+### Patriot Wallet
+<img src="patriot-wallet/icon.svg" width="96" align="right" alt="Patriot Wallet icon">
+
+**A Bitcoin wallet for your own node and the hardware wallets you already own.** It works with the Bitcoin Node, Electrs and Mempool apps on your Umbrel: your node sends your transactions, Electrs finds your history, and Mempool gives live fees, the price and a link for every transaction.
+
+- Never holds a private key. Your Trezor, OneKey, Coldcard, Jade, BitBox02, Ledger or any PSBT-signing device keeps the keys and signs, over USB or air-gapped with a file.
+- One-key wallets and shared (multisig) wallets, such as 2 of 3 for a business treasury. Partly signed payments wait on the home screen until enough people sign.
+- Receive with a QR code and check the address on your device. Import a wallet from Sparrow, Specter or Nunchuk.
+- Backup files for every wallet, plus a Coldcard setup file for shared wallets.
+- Four looks (Aurora, Daylight, Umbrel, Cold Storage), BTC, sats or dollars, hide balances, a phone layout, and a hidden surprise.
+
+Needs the Bitcoin Node, Electrs and Mempool apps.
+
+*An independent community app. Not affiliated with or endorsed by Umbrel or any hardware wallet maker.* · [Details](wallet-src/README.md)
 
 ### Block Hunter
 <img src="patriot-blockhunter/icon.svg" width="96" align="right" alt="Block Hunter icon">

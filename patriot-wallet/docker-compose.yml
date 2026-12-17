@@ -1,0 +1,45 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: patriot-wallet_web_1
+      APP_PORT: 3000
+
+  web:
+    image: ghcr.io/patriotcrypto/patriot-wallet:0.1.0@sha256:07b5f00063255c28df9ec1c3ae1bd6911f49fe4f7d34eac555ec45b3a1671048
+    restart: on-failure
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    # Needed to write the wallet list into this app's own data folder.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+    # Hardware wallets plugged into the Umbrel. Only USB devices (char 189) and USB serial
+    # ports (Jade: char 166 and 188) can be opened; nothing else in /dev is reachable.
+    device_cgroup_rules:
+      - "c 189:* rwm"
+      - "c 166:* rwm"
+      - "c 188:* rwm"
+    environment:
+      DATA_DIR: /data
+      APP_BITCOIN_NETWORK: $APP_BITCOIN_NETWORK
+      APP_BITCOIN_NODE_IP: $APP_BITCOIN_NODE_IP
+      APP_BITCOIN_RPC_PORT: $APP_BITCOIN_RPC_PORT
+      APP_BITCOIN_RPC_USER: $APP_BITCOIN_RPC_USER
+      APP_BITCOIN_RPC_PASS: $APP_BITCOIN_RPC_PASS
+      APP_ELECTRS_NODE_IP: $APP_ELECTRS_NODE_IP
+      APP_ELECTRS_NODE_PORT: $APP_ELECTRS_NODE_PORT
+      APP_MEMPOOL_IP: $APP_MEMPOOL_IP
+      APP_MEMPOOL_PORT: $APP_MEMPOOL_PORT
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+      - /dev:/dev
+      - /run/udev:/run/udev:ro
