@@ -4,6 +4,7 @@ import { openTxEditor } from './txeditor.js';
 import { api } from './api.js';
 
 const ROUTES = {
+  dashboard: { title: 'Dashboard', icon: 'dash', biz: true, load: () => import('./views/dashboard.js') },
   budget: { title: 'Budget', icon: 'budget', month: true, load: () => import('./views/budget.js') },
   transactions: { title: 'Transactions', icon: 'list', month: true, load: () => import('./views/transactions.js') },
   reconcile: { title: 'Reconcile', icon: 'check', load: () => import('./views/reconcile.js') },
@@ -15,7 +16,10 @@ const ROUTES = {
   bitcoin: { title: 'Bitcoin', icon: 'bitcoin', load: () => import('./views/bitcoin.js') },
   settings: { title: 'Settings', icon: 'gear', load: () => import('./views/settings.js') }
 };
-const PRIMARY = ['budget', 'transactions', 'paycheck', 'insights'];
+const biz = () => !!S.meta?.settings?.businessMode;
+const routeOn = (id) => !ROUTES[id].biz || biz();
+const home = () => (biz() ? 'dashboard' : 'budget');
+const primary = () => (biz() ? ['dashboard', 'budget', 'transactions', 'paycheck'] : ['budget', 'transactions', 'paycheck', 'insights']);
 
 const app = document.getElementById('app');
 let route = 'budget';
@@ -23,11 +27,12 @@ let token = 0;
 
 const routeFromHash = () => {
   const r = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
-  return ROUTES[r] ? r : 'budget';
+  return ROUTES[r] && routeOn(r) ? r : home();
 };
 
 function shell() {
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, Object.entries(ROUTES).map(([id, r]) =>
+  const PRIMARY = primary();
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, Object.entries(ROUTES).filter(([id]) => routeOn(id)).map(([id, r]) =>
     h('a', { href: '#/' + id, 'data-route': id, class: PRIMARY.includes(id) ? '' : 'desk' }, icon(r.icon), r.title)));
   const more = h('a', { href: '#/more', class: 'mob-more', 'data-route': 'more', onclick: (e) => { e.preventDefault(); openMore(); } }, icon('dots'), 'More');
   more.style.display = 'none';
@@ -56,7 +61,8 @@ function shell() {
 }
 
 function openMore() {
-  const body = h('div', { class: 'stack' }, Object.keys(ROUTES).filter((id) => !PRIMARY.includes(id)).map((id) => h('a', { class: 'btn', href: '#/' + id, onclick: () => m.close() }, icon(ROUTES[id].icon), ROUTES[id].title)));
+  const PRIMARY = primary();
+  const body = h('div', { class: 'stack' }, Object.keys(ROUTES).filter((id) => routeOn(id) && !PRIMARY.includes(id)).map((id) => h('a', { class: 'btn', href: '#/' + id, onclick: () => m.close() }, icon(ROUTES[id].icon), ROUTES[id].title)));
   const m = modal({ title: 'More', body });
 }
 
@@ -74,7 +80,7 @@ async function go() {
   document.getElementById('monthbar').style.display = r.month ? '' : 'none';
   document.getElementById('month-label').textContent = monthLabel(S.month, S.meta.settings.locale);
   document.querySelectorAll('.nav a[data-route]').forEach((a) => {
-    const on = a.dataset.route === route || (a.dataset.route === 'more' && !PRIMARY.includes(route));
+    const on = a.dataset.route === route || (a.dataset.route === 'more' && !primary().includes(route));
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -157,6 +163,7 @@ async function boot() {
   setTheme(currentTheme());
   shell();
   window.addEventListener('hashchange', go);
+  window.addEventListener('zd-nav', () => { shell(); go(); });
   go();
 }
 boot();

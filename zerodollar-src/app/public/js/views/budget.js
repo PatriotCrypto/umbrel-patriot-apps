@@ -1,4 +1,4 @@
-import { h, icon, modal, toast, guard, todayLocal, dayLabel, monthLabel, confirmDialog, clear, dayPicker } from '../ui.js';
+import { h, icon, modal, toast, guard, todayLocal, dayLabel, monthLabel, confirmDialog, calendar } from '../ui.js';
 import { PALETTE } from '../charts.js';
 import { api } from '../api.js';
 import { S, fmt, loadMeta, catName, groupColor } from '../state.js';
@@ -43,6 +43,12 @@ export async function render(root, ctx) {
       if (!g) continue;
       const gr = refs.get('g:' + g.id);
       if (gr) gr.textContent = g.kind === 'income' ? `${fmt(g.spent)} of ${fmt(g.planned)}` : `${fmt(g.spent)} of ${fmt(g.planned)}`;
+      const pe = refs.get('p:' + g.id);
+      if (pe) {
+        const share = t.plannedIncome > 0 ? (g.planned / t.plannedIncome) * 100 : null;
+        pe.textContent = share == null ? '' : `${share >= 10 || share === 0 ? Math.round(share) : share.toFixed(1)}% of income`;
+        pe.style.display = share == null ? 'none' : '';
+      }
       for (const c of g.cats) paintCat(c);
     }
     if (left === 0 && lastLeft !== 0 && t.plannedIncome > 0) toast('Zero! Every dollar is planned.');
@@ -100,8 +106,7 @@ export async function render(root, ctx) {
     refs.set(c.id, { input, bar, barWrap, rem, sub });
     const nameBtn = h('button', { class: 'nm', title: 'Edit this item', onclick: () => editCategory(c, ctx) },
       c.name,
-      c.dueDay ? h('span', { class: 'pill', title: 'Due day' }, `Due ${ord(c.dueDay)}`) : null,
-      income && c.payDays?.length ? h('span', { class: 'pill', title: 'Pay days' }, `Paid ${c.payDays.map(ord).join(', ')}`) : null,
+      scheduleLabel(S.catMap.get(c.id) || c) ? h('span', { class: 'pill', title: income ? 'When you get paid' : 'When it is due' }, scheduleLabel(S.catMap.get(c.id) || c)) : null,
       c.type === 'fund' ? h('span', { class: 'pill good' }, 'Fund') : null);
     return h('div', { class: 'cat' },
       h('div', { class: 'name' }, h('div', { class: 'row', style: { gap: '8px' } }, nameBtn, editMode ? mover(c.id, list) : null), income ? null : barWrap, sub),
@@ -112,9 +117,12 @@ export async function render(root, ctx) {
     const totalEl = h('span', { class: 'tot num' });
     refs.set('g:' + g.id, totalEl);
     const isIncome = g.kind === 'income';
+    const pctEl = isIncome ? null : h('span', { class: 'gpct num', title: 'Share of this month’s planned income' });
+    if (pctEl) refs.set('p:' + g.id, pctEl);
     const card = h('section', { class: 'card group' + (editMode ? ' editing' : '') },
       h('header', { style: { '--gc': groupColor(g.id) } },
         h('h3', null, g.name),
+        pctEl,
         totalEl,
         editMode && !isIncome ? groupMover(g) : null,
         h('button', { class: 'btn ghost sm', 'aria-label': `Edit ${g.name}`, title: 'Edit group', onclick: () => renameGroup(g, ctx) }, icon('edit'))),
@@ -260,14 +268,111 @@ function renameGroup(g, ctx) {
   });
 }
 
+const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const wdShort = (n) => WD[n].slice(0, 3);
+const weeksApart = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 604800000);
+
+/** Pill text for an item's schedule, e.g. "Every Fri", "Due 10th", "Paid 1st, 15th". */
+export function scheduleLabel(c) {
+  if (c.paySchedule) return `Paid ${c.paySchedule.every === 2 ? 'every other' : 'every'} ${wdShort(c.paySchedule.weekday)}`;
+  if (c.payDays?.length) return `Paid ${c.payDays.map(ord).join(', ')}`;
+  if (c.billSchedule) return `${c.billSchedule.every === 2 ? 'Every other' : 'Every'} ${wdShort(c.billSchedule.weekday)}`;
+  if (c.dueDay) return `Due ${ord(c.dueDay)}`;
+  return null;
+}
+
+/**
+ * How often an income arrives or a bill is due, picked on a real calendar.
+ * kind 'pay': every week / every 2 weeks / days of the month. kind 'bill': monthly / weekly / every 2 weeks / no date.
+ */
+function scheduleEditor(kind, full, planned) {
+  const pay = kind === 'pay';
+  const sch = pay ? full.paySchedule : full.billSchedule;
+  let mode = sch ? (sch.every === 2 ? '2week' : 'week') : pay ? (full.payDays?.length ? 'days' : 'week') : full.dueDay ? 'month' : 'none';
+  let weekday = sch?.weekday ?? 5;
+  let anchor = sch?.anchor || null;
+  const days = new Set(full.payDays || []);
+  let dueDay = full.dueDay || null;
+  const amt = h('input', { inputMode: 'decimal', placeholder: 'Optional', value: pay && full.paySchedule?.amount ? S.money.plain(full.paySchedule.amount) : '' });
+  const note = h('div', { class: 'muted', style: { fontSize: '13px' }, 'aria-live': 'polite' });
+  const modes = pay ? [['week', 'Every week'], ['2week', 'Every 2 weeks'], ['days', 'Days of the month']]
+    : [['month', 'Monthly'], ['week', 'Every week'], ['2week', 'Every 2 weeks'], ['none', 'No due date']];
+  const seg = h('div', { class: 'tabs seg-sm', role: 'radiogroup', 'aria-label': pay ? 'How often you are paid' : 'How often it is due' });
+  const amtWrap = h('label', { class: 'f' }, 'Amount of each check (take-home)', amt);
+  const cal = calendar({
+    month: S.month, locale: S.meta.settings.locale, label: pay ? 'Paydays' : 'Due dates',
+    isOn: (d) => {
+      const day = Number(d.slice(8));
+      const wd = new Date(d + 'T00:00:00Z').getUTCDay();
+      if (mode === 'days') return days.has(day);
+      if (mode === 'month') return day === dueDay || (dueDay > 28 && day === new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate() && dueDay > day);
+      if (mode === 'week') return wd === weekday;
+      if (mode === '2week') return wd === weekday && anchor && weeksApart(anchor, d) % 2 === 0;
+      return false;
+    },
+    onPick: (d) => {
+      const day = Number(d.slice(8));
+      if (mode === 'days') days.has(day) ? days.delete(day) : days.add(day);
+      else if (mode === 'month') dueDay = dueDay === day ? null : day;
+      else if (mode === 'week' || mode === '2week') { weekday = new Date(d + 'T00:00:00Z').getUTCDay(); anchor = d; }
+      paint();
+    }
+  });
+  function paint() {
+    seg.replaceChildren(...modes.map(([k, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': k === mode ? 'true' : 'false', class: k === mode ? 'on' : '',
+      onclick: () => { mode = k; if (k === '2week' && !anchor) anchor = nextWeekday(weekday); paint(); cal.refresh(); } }, l)));
+    cal.el.style.display = mode === 'none' ? 'none' : '';
+    amtWrap.style.display = pay && mode !== 'days' ? '' : 'none';
+    const n = mode === 'week' || mode === '2week' ? countIn(S.month) : 0;
+    let t = '';
+    if (mode === 'week') t = `Every ${WD[weekday]}. Tap any day on the calendar to change the weekday.`;
+    else if (mode === '2week') t = `Every other ${WD[weekday]}${anchor ? `, including ${new Date(anchor + 'T00:00:00').toLocaleDateString(S.meta.settings.locale, { month: 'short', day: 'numeric' })}` : ''}. Tap a date you ${pay ? 'get paid' : 'pay it'} to set the pattern.`;
+    else if (mode === 'days') t = days.size ? `Paid on the ${[...days].sort((a, b) => a - b).map(ord).join(', ')} of each month. Tap days to add or remove them.` : 'Tap each day of the month you get paid.';
+    else if (mode === 'month') t = dueDay ? `Due on the ${ord(dueDay)} of every month.` : 'Tap the day it is due.';
+    else t = pay ? '' : 'No due date: Paycheck Planning treats it as spending money, split across your checks.';
+    if (!pay && n && planned) t += ` ${fmt(planned)} planned this month is ${fmt(Math.floor(planned / n))} each time (${n} this month).`;
+    note.textContent = t;
+  }
+  const countIn = (m) => {
+    const [y, mo] = m.split('-').map(Number);
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    let n = 0;
+    for (let d = 1; d <= last; d++) {
+      const date = `${m}-${String(d).padStart(2, '0')}`;
+      if (new Date(date + 'T00:00:00Z').getUTCDay() !== weekday) continue;
+      if (mode === '2week' && !(anchor && weeksApart(anchor, date) % 2 === 0)) continue;
+      n++;
+    }
+    return n;
+  };
+  const nextWeekday = (wd) => {
+    const d = new Date(todayLocal() + 'T00:00:00Z');
+    while (d.getUTCDay() !== wd) d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  };
+  paint();
+  return {
+    el: h('div', { class: 'stack', style: { gap: '10px' } }, h('div', { class: 'f' }, pay ? 'How often you get paid' : 'When it is due', seg), cal.el, note, pay ? amtWrap : null),
+    body() {
+      if (pay) {
+        if (mode === 'days') return { payDays: [...days].sort((a, b) => a - b), paySchedule: null };
+        const a = amt.value.trim() ? parseMoney(amt.value) : 0;
+        if (a == null || a < 0) throw new Error('Enter the amount of one paycheck, or leave it blank');
+        return { paySchedule: { every: mode === '2week' ? 2 : 1, weekday, anchor: mode === '2week' ? anchor : undefined, amount: a || undefined } };
+      }
+      if (mode === 'month') return { dueDay, billSchedule: null };
+      if (mode === 'none') return { dueDay: null, billSchedule: null };
+      return { billSchedule: { every: mode === '2week' ? 2 : 1, weekday, anchor: mode === '2week' ? anchor : undefined } };
+    }
+  };
+}
+
 export function editCategory(c, ctx) {
   const full = S.catMap.get(c.id) || c;
   const name = h('input', { value: full.name, maxLength: 40 });
   const groups = S.meta.groups.filter((g) => !g.archived && (g.kind === 'income') === (full.type === 'income'));
   const group = h('select', null, groups.map((g) => h('option', { value: g.id }, g.name)));
   group.value = full.groupId;
-  const due = h('input', { type: 'number', min: 1, max: 31, placeholder: 'None', value: full.dueDay || '' });
-  const isFund = full.type === 'fund';
   const kind = h('select', null, h('option', { value: 'expense' }, 'Regular (resets monthly)'), h('option', { value: 'fund' }, 'Fund (balance carries over)'));
   kind.value = full.type === 'fund' ? 'fund' : 'expense';
   const target = h('input', { inputMode: 'decimal', placeholder: 'Optional goal', value: full.target ? S.money.plain(full.target) : '' });
@@ -279,14 +384,13 @@ export function editCategory(c, ctx) {
   const income = full.type === 'income';
   const debt = full.type === 'debt';
   const locked = income || debt;
-  const payDays = dayPicker(full.payDays || []);
-  const parsePayDays = () => payDays.get();
+  const when = scheduleEditor(income ? 'pay' : 'bill', full, c.planned || 0);
   const m = modal({
-    title: 'Edit category',
+    title: income ? 'Edit income' : 'Edit category',
     body: [
       h('label', { class: 'f' }, 'Name', name),
-      h('div', { class: 'grid2' }, income ? null : h('label', { class: 'f' }, 'Group', group), income ? null : h('label', { class: 'f' }, 'Bill due on day', due)),
-      income ? h('div', { class: 'f' }, 'Paid on these days of the month', payDays.el, h('span', { class: 'muted', style: { fontSize: '12.5px' } }, 'Tap every day you get paid. Paycheck Planning splits this income across them.')) : null,
+      income ? null : h('label', { class: 'f' }, 'Group', group),
+      when.el,
       debt ? h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, h('a', { href: '#/debt', onclick: () => m.close() }, 'Balance, interest rate and minimum payment are on the Debt page.')) : null,
       locked ? null : h('label', { class: 'f' }, 'Type', kind),
       locked ? null : fundBox
@@ -297,11 +401,11 @@ export function editCategory(c, ctx) {
         if (await guard(() => api.del('/categories/' + full.id))) { await loadMeta(); m.close(); ctx.refresh(); }
       } }, 'Remove'),
       h('button', { class: 'btn primary', onclick: async () => {
-        const body = { name: name.value, groupId: group.value };
-        if (income) { delete body.groupId; body.payDays = parsePayDays(); }
-        if (debt) body.dueDay = due.value ? parseInt(due.value, 10) : null;
+        let sched;
+        try { sched = when.body(); } catch (e) { return toast(e.message, true); }
+        const body = { name: name.value, ...sched };
+        if (!income) body.groupId = group.value;
         if (!locked) {
-          body.dueDay = due.value ? parseInt(due.value, 10) : null;
           body.type = kind.value;
           if (kind.value === 'fund') {
             body.target = parseMoney(target.value) || 0;
@@ -312,5 +416,4 @@ export function editCategory(c, ctx) {
       } }, 'Save')
     ]
   });
-  void isFund; void clear;
 }

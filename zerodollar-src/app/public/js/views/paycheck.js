@@ -138,7 +138,7 @@ async function editPaychecks(p, catId, ctx) {
     tot.textContent = `Scheduled ${fmt(n)} of ${fmt(planned)} planned${n === planned ? ' ✓' : n > planned ? ' · more than planned' : ` · ${fmt(planned - n)} left to place`}`;
     tot.style.color = n > planned ? 'var(--warn)' : '';
   }
-  const days = dayPicker(cat?.payDays || []);
+  const days = dayPicker(cat?.payDays || [], null, S.month);
   const remember = h('input', { type: 'checkbox', checked: true, id: 'rem-pd' });
   const parseDays = () => days.get();
   const m = modal({

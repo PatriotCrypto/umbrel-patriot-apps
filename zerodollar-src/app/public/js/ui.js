@@ -36,6 +36,7 @@ const ICONS = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   upload: '<path d="M12 16V4m0 0L7 9m5-5 5 5M4 20h16"/>',
@@ -169,13 +170,49 @@ export function debounce(fn, ms = 250) {
 }
 
 /** A month calendar of day numbers you can tap to pick several. Returns {el, get()}. */
-export function dayPicker(selected = [], onChange) {
+/** Days of the month, picked on a real calendar for `month` (YYYY-MM). Returns {el, get()}. */
+export function dayPicker(selected = [], onChange, month = todayLocal().slice(0, 7)) {
   const on = new Set(selected);
-  const el = h('div', { class: 'days', role: 'group', 'aria-label': 'Days of the month' });
-  const paint = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', on.has(+b.textContent) ? 'true' : 'false'));
-  for (let d = 1; d <= 31; d++) {
-    el.append(h('button', { type: 'button', onclick: () => { on.has(d) ? on.delete(d) : on.add(d); paint(); onChange?.([...on].sort((a, b) => a - b)); } }, String(d)));
+  const cal = calendar({ month, label: 'Days of the month', isOn: (d) => on.has(Number(d.slice(8))), onPick: (d) => {
+    const n = Number(d.slice(8));
+    on.has(n) ? on.delete(n) : on.add(n);
+    onChange?.([...on].sort((x, y) => x - y));
+  } });
+  return { el: cal.el, get: () => [...on].sort((x, y) => x - y) };
+}
+
+/**
+ * A real month calendar (weekday columns, previous/next month).
+ * isOn(date) says which days are highlighted; onPick(date) runs when a day is tapped.
+ * Returns {el, refresh(), month()}.
+ */
+export function calendar({ month, isOn = () => false, onPick, label = 'Calendar', locale = 'en-US' }) {
+  let m = month;
+  const el = h('div', { class: 'cal', role: 'group', 'aria-label': label });
+  const fmtMonth = (mm) => new Date(mm + '-01T00:00:00').toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const shift = (mm, n) => { const [y, mo] = mm.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  const today = todayLocal();
+  function paint() {
+    const [y, mo] = m.split('-').map(Number);
+    const first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
+    const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const heads = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', { class: 'cal-wd', 'aria-hidden': 'true' }, d));
+    const cells = [];
+    for (let i = 0; i < first; i++) cells.push(h('span', { class: 'cal-pad' }));
+    for (let d = 1; d <= days; d++) {
+      const date = `${m}-${String(d).padStart(2, '0')}`;
+      const on = !!isOn(date);
+      const label = new Date(date + 'T00:00:00').toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
+      cells.push(h('button', { type: 'button', class: 'cal-d' + (on ? ' on' : '') + (date === today ? ' today' : ''), 'aria-pressed': on ? 'true' : 'false', 'aria-label': label,
+        onclick: () => { onPick?.(date); paint(); } }, String(d)));
+    }
+    el.replaceChildren(
+      h('div', { class: 'cal-head' },
+        h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Previous month', onclick: () => { m = shift(m, -1); paint(); } }, icon('left')),
+        h('b', null, fmtMonth(m)),
+        h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Next month', onclick: () => { m = shift(m, 1); paint(); } }, icon('right'))),
+      h('div', { class: 'cal-grid' }, heads, cells));
   }
   paint();
-  return { el, get: () => [...on].sort((a, b) => a - b) };
+  return { el, refresh: paint, month: () => m };
 }

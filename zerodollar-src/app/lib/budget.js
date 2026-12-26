@@ -1,3 +1,4 @@
+import { scheduleDates, splitEvenly } from './paycheck.js';
 import { monthOf, monthEnd, addMonths, uid } from './util.js';
 
 /* All money is integer cents. Expenses are stored positive with type "expense". */
@@ -177,10 +178,21 @@ export function upcomingBills(state, month, todayDate) {
   const planned = state.months[month]?.planned || {};
   const out = [];
   for (const c of state.categories) {
-    if (!c.dueDay || c.archived || c.type !== 'expense') continue;
+    if (c.archived || c.type !== 'expense' || (!c.dueDay && !c.billSchedule)) continue;
     const plan = planned[c.id] || 0;
     if (!plan) continue;
     const paid = activity.get(c.id) || 0;
+    if (c.billSchedule) {
+      // Weekly bill: one line per due day, each a share of the month's plan.
+      const dates = scheduleDates(month, c.billSchedule);
+      const parts = dates.length ? splitEvenly(plan, dates.length) : [];
+      let upTo = 0;
+      dates.forEach((d, i) => {
+        upTo += parts[i];
+        out.push({ id: c.id, name: c.name, amount: parts[i], paid: Math.max(0, Math.min(parts[i], paid - (upTo - parts[i]))), due: d, settled: paid >= upTo, weekly: true });
+      });
+      continue;
+    }
     out.push({
       id: c.id,
       name: c.name,

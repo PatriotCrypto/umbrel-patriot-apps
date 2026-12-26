@@ -63,6 +63,16 @@ export async function render(root, ctx) {
     section('Accounts', 'Where your money lives. The opening balance is what the account held before your first transaction here.',
       h('div', { class: 'card', style: { overflow: 'hidden' } }, acctRows),
       h('div', null, h('button', { class: 'btn', onclick: () => acctForm(null, ctx) }, icon('plus'), 'Add account'))),
+    section('Business Mode', 'Adds a Dashboard that opens first: money in vs money out, net income, a balance sheet, giving and savings for the year, with changes against last year. You choose the widgets.',
+      h('label', { class: 'row', for: 'biz', style: { fontWeight: 600 } },
+        h('input', { type: 'checkbox', id: 'biz', role: 'switch', checked: !!set.businessMode, onchange: async (e) => {
+          const on = e.target.checked;
+          if (await guard(() => api.put('/settings', { businessMode: on }))) {
+            await loadMeta();
+            toast(on ? 'Business Mode is on' : 'Business Mode is off');
+            window.dispatchEvent(new Event('zd-nav'));
+          } else e.target.checked = !on;
+        } }), 'Turn on Business Mode')),
     section('Preferences', null,
       h('div', { class: 'grid2' }, h('label', { class: 'f' }, 'Currency', cur), h('label', { class: 'f' }, 'Number format (locale)', loc),
         h('label', { class: 'f' }, 'Statement date order', ord), h('label', { class: 'f' }, 'Match window (days either side)', win), h('label', { class: 'f' }, 'Household name', hh)),

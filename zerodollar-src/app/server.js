@@ -15,6 +15,7 @@ import { accountBalance, byId, computeBudget, initMonth, upcomingBills, debtBala
 import { parseStatement } from './lib/parsers.js';
 import * as S from './lib/statements.js';
 import { simulate } from './lib/debt.js';
+import { dashboard, cleanLayout } from './lib/dashboard.js';
 import { paycheckPlan, dueThisWeek, cleanPaychecks, autoPaychecks, splitEvenly, checkPlans, cleanSchedule, setDone } from './lib/paycheck.js';
 import { classifyInput, scanMultisig, scanXpub, lookupAddress, fetchPrice, normalizeApi } from './lib/bitcoin.js';
 import { normalizeElectrs, openElectrum, electrumLookup, scanXpubElectrum, scanMultisigElectrum } from './lib/electrum.js';
@@ -280,6 +281,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
     });
     res.json({ ok: true });
   });
+
+  /* ------------------------------------------------------ business mode */
+  api.get('/dashboard', (req, res) => res.json(dashboard(st(), isDate(req.query.today) ? req.query.today : todayStr())));
 
   /* ------------------------------------------------------ paycheck planning */
   api.get('/paychecks', (req, res) => res.json(checkPlans(st(), isDate(req.query.today) ? req.query.today : todayStr())));
@@ -649,7 +653,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
       if (c.type !== 'income') throw bad('Pay days only apply to income items');
       const days = Array.isArray(body.payDays) ? body.payDays : [];
       if (days.length > 8 || days.some((d) => !Number.isInteger(d) || d < 1 || d > 31)) throw bad('Pay days must be day-of-month numbers, 1 to 31');
-      if (days.length) c.payDays = [...new Set(days)].sort((a, b) => a - b);
+      if (days.length) { c.payDays = [...new Set(days)].sort((a, b) => a - b); delete c.paySchedule; }
       else delete c.payDays;
     }
     if (body.type !== undefined && body.type !== c.type) {
@@ -658,8 +662,22 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
     }
     if (body.dueDay !== undefined) {
       if (body.dueDay === null) delete c.dueDay;
-      else if (Number.isInteger(body.dueDay) && body.dueDay >= 1 && body.dueDay <= 31) c.dueDay = body.dueDay;
+      else if (Number.isInteger(body.dueDay) && body.dueDay >= 1 && body.dueDay <= 31) { c.dueDay = body.dueDay; delete c.billSchedule; }
       else throw bad('Due day must be 1 to 31');
+    }
+    if (body.billSchedule !== undefined) {
+      if (c.type === 'income') throw bad('Use the pay schedule for income');
+      if (body.billSchedule === null) delete c.billSchedule;
+      else {
+        const sch = cleanSchedule({ ...body.billSchedule, amount: undefined });
+        c.billSchedule = sch;
+        delete c.dueDay;
+      }
+    }
+    if (body.paySchedule !== undefined) {
+      if (c.type !== 'income') throw bad('Pay schedules only apply to income items');
+      if (body.paySchedule === null) delete c.paySchedule;
+      else { c.paySchedule = cleanSchedule(body.paySchedule); delete c.payDays; }
     }
     if (body.target !== undefined) {
       if (!body.target) delete c.target;
@@ -1038,6 +1056,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
       if (b.btcApi !== undefined) s.settings.btcApi = normalizeApi(b.btcApi);
       if (b.btcElectrs !== undefined) s.settings.btcElectrs = normalizeElectrs(b.btcElectrs);
       if (b.householdName !== undefined) s.settings.householdName = clampStr(b.householdName, 40);
+      if (b.businessMode !== undefined) s.settings.businessMode = !!b.businessMode;
+      if (b.dashboard !== undefined) s.settings.dashboard = cleanLayout(b.dashboard);
       return s.settings;
     });
     res.json(out);

@@ -96,10 +96,26 @@ export function paycheckPlan(state, month, todayDate = null) {
       });
       if (sum !== p) unscheduledIncome.push({ catId: c.id, name: c.name, planned: p, scheduled: sum, left: p - sum });
     } else if (p > 0) {
+      const kind = c.type === 'fund' ? 'fund' : c.type === 'debt' ? 'debt' : 'bill';
+      const spent = activity.get(c.id) || 0;
+      if (c.billSchedule && !rec.dueOverride?.[c.id]) {
+        // A weekly bill: the month's plan is split over each week's due day, e.g. $500 church
+        // giving becomes $100 every Friday in a five-Friday month.
+        const dates = scheduleDates(month, c.billSchedule);
+        if (!dates.length) continue;
+        const parts = splitEvenly(p, dates.length);
+        let upTo = 0;
+        dates.forEach((d, i) => {
+          upTo += parts[i];
+          const paid = c.type === 'expense' || c.type === 'debt' ? spent >= upTo : false;
+          events.push({ key: `bill_${c.id}_${i}`, kind, catId: c.id, name: c.name, date: d, amount: parts[i], day: Number(d.slice(8)), paid, weekly: true, n: i + 1, of: dates.length });
+        });
+        continue;
+      }
       const day = rec.dueOverride?.[c.id] || c.dueDay;
       if (!day) continue;
-      const paid = c.type === 'expense' || c.type === 'debt' ? (activity.get(c.id) || 0) >= p : false;
-      events.push({ key: 'bill_' + c.id, kind: c.type === 'fund' ? 'fund' : c.type === 'debt' ? 'debt' : 'bill', catId: c.id, name: c.name, date: dayIn(month, day), amount: p, day, paid, moved: !!rec.dueOverride?.[c.id] });
+      const paid = c.type === 'expense' || c.type === 'debt' ? spent >= p : false;
+      events.push({ key: 'bill_' + c.id, kind, catId: c.id, name: c.name, date: dayIn(month, day), amount: p, day, paid, moved: !!rec.dueOverride?.[c.id] });
     }
   }
 
@@ -134,7 +150,7 @@ export function paycheckPlan(state, month, todayDate = null) {
     if (c.archived || c.type === 'income' || groupOf.get(c.groupId)?.archived) continue;
     const p = planned[c.id] || 0;
     if (!p) continue;
-    if (!(rec.dueOverride?.[c.id] || c.dueDay)) {
+    if (!(rec.dueOverride?.[c.id] || c.dueDay || c.billSchedule)) {
       unscheduledOut += p;
       if (c.type === 'debt') missingDue.push(c.name);
     }
@@ -259,12 +275,23 @@ export function checkPlans(state, today, opts = {}) {
     for (const c of state.categories) {
       if (c.archived || c.type === 'income' || groupOf.get(c.groupId)?.archived) continue;
       const p = planned[c.id] || 0;
-      if (!p || view.months[m].dueOverride?.[c.id] || c.dueDay) continue;
+      if (!p || view.months[m].dueOverride?.[c.id] || c.dueDay || c.billSchedule) continue;
       (c.type === 'fund' ? save : spend).push({ catId: c.id, name: c.name, amount: p });
     }
     spendByMonth.set(m, { spend, save });
   }
   checks.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  // Paychecks landing on the same day count as one check with the combined amount.
+  for (let i = checks.length - 1; i > 0; i--) {
+    const a = checks[i - 1], b = checks[i];
+    if (a.date !== b.date) continue;
+    a.parts = [...(a.parts || [{ catId: a.catId, name: a.name, amount: a.amount }]), ...(b.parts || [{ catId: b.catId, name: b.name, amount: b.amount }])];
+    a.amount += b.amount;
+    a.name = a.parts.map((x) => x.name).join(' + ');
+    a.key = `day|${a.date}`;
+    a.estimated = a.estimated || b.estimated;
+    checks.splice(i, 1);
+  }
   if (!checks.length) return { today, checks: [], current: -1, needsSetup: true, estimatedMonths: [...estimated] };
 
   // The current check is the latest one on or before today; earlier checks are history.

@@ -115,7 +115,7 @@ function checkCard(c, p, ctx, i) {
 
   return h('section', { class: 'card ck' },
     h('header', { class: 'ck-head' },
-      h('div', null, h('div', { class: 'muted ck-when' }, i === 0 ? 'This paycheck' : 'Coming up', c.estimated ? ' · estimate' : ''), h('h2', null, longDate(c.date)), h('div', { class: 'muted' }, c.name)),
+      h('div', null, h('div', { class: 'muted ck-when' }, i === 0 ? 'This paycheck' : 'Coming up', c.estimated ? ' · estimate' : ''), h('h2', null, longDate(c.date)), h('div', { class: 'muted' }, c.parts?.length > 1 ? c.parts.map((x) => `${x.name} ${fmt(x.amount)}`).join(' + ') : c.name)),
       h('div', { class: 'ck-amt num' }, fmt(c.amount))),
     h('div', { class: 'ck-bar', role: 'img', 'aria-label': parts.map(([, l, v]) => `${l} ${fmt(v)}`).join(', ') },
       parts.map(([k, , v]) => { const s = h('i', { class: 'k-' + k }); s.style.flexGrow = String(v); return s; })),
