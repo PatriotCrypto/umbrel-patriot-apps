@@ -50,6 +50,7 @@ const ICONS = {
   bitcoin: '<circle cx="12" cy="12" r="9"/><path d="M9.5 7.5v9M9.5 7.5h3.2a2 2 0 0 1 0 4H9.5m0 0h3.7a2.2 2.2 0 0 1 0 4.5H9.5M11 6v1.5M11 16.5V18M13.5 6v1.5M13.5 16.5V18"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  warn: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
   split: '<path d="M6 3v6a6 6 0 0 0 6 6h6M18 15l-3-3m3 3-3 3M6 21v-3"/>'
 };
 export function icon(name, cls = 'ico') {

@@ -5,7 +5,7 @@ services:
       APP_HOST: patriot-zerodollar_web_1
       APP_PORT: 3973
   web:
-    image: ghcr.io/patriotcrypto/zerodollar:0.5.0@sha256:d9a43f0243a378bcdf455a1525a4f37188646f163bb416120f2a5183037abb16
+    image: ghcr.io/patriotcrypto/zerodollar:0.6.0@sha256:35f16ab854172bac59c3e5dc4e0b013744acf383c4641c191d7d1784d93abc51
     restart: on-failure
     stop_grace_period: 15s
     environment:

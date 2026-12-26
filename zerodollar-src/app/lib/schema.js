@@ -75,6 +75,7 @@ export function migrate(s) {
   }
   if (!out.months || typeof out.months !== 'object') out.months = {};
   if (!out.payeeRules || typeof out.payeeRules !== 'object') out.payeeRules = {};
+  if (out.checkDone && (typeof out.checkDone !== 'object' || Array.isArray(out.checkDone))) delete out.checkDone;
   if (!Array.isArray(out.wallets)) out.wallets = [];
   if (!out.btc || typeof out.btc !== 'object') out.btc = { price: null, priceAt: null };
   const nw = out.networth && typeof out.networth === 'object' ? out.networth : {};

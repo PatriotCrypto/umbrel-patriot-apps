@@ -11,6 +11,7 @@ ZeroDollar is an independent community app. It is not affiliated with, endorsed 
 - Quick add: a one-line entry such as `45.20 kroger groceries`, `yesterday 12 chipotle`, `+2400 paycheck`; split transactions; transfers between accounts; remembers each payee's usual category
 - Bank statement reconcile: upload a CSV or OFX/QFX file; transactions are matched automatically by amount, date and payee; tips and fees are offered as suggestions; anything missing can be added in one click; manual matching for the rest; compares your balance to the bank's ending balance; duplicate uploads are detected
 - Funds (sinking funds) with goals, bill due dates, debt snowball or avalanche payoff planner with payoff dates and interest saved
+- This paycheck: set a pay schedule (every week or every 2 weeks, on your payday) and see what to do with each check: bills to pay before the next payday, money to set aside for bigger bills, spending money for the week and what's left over, with tick boxes as you go
 - Paycheck Planning: planned paychecks and bills on a dated schedule with a running balance, an editable buffer, and a Risk of Overspending check; move a bill's date for one month or every month
 - Insights: spending totals (pie), spending details by month, monthly income and income vs. spent, for year to date, the past 3/6/9/12 months, or any year
 - Net worth: assets and debts with goals, a monthly history and CSV export; account balances, Bitcoin and tracked debts are counted automatically so nothing is entered twice

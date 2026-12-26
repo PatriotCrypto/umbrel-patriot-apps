@@ -2,11 +2,28 @@ import { h, icon, modal, guard, toast, todayLocal, monthLabel, shortDate, dayPic
 import { api } from '../api.js';
 import { S, fmt, loadMeta } from '../state.js';
 import { parseMoney } from '../money.js';
+import { renderChecks } from './checks.js';
 
 const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 >> 3 ^ 1 && n % 10) || 0] || 'th');
 const LEVEL = { low: 'Low', medium: 'Medium', high: 'High', none: '—' };
 
+const TAB_KEY = 'zd.pcTab';
+const tabNow = () => { try { return localStorage.getItem(TAB_KEY) || 'checks'; } catch { return 'checks'; } };
+
 export async function render(root, ctx) {
+  const tab = tabNow();
+  const tabs = h('div', { class: 'tabs', role: 'tablist', style: { marginBottom: '16px' } },
+    [['checks', 'This paycheck'], ['month', 'Whole month']].map(([k, label]) => h('button', { role: 'tab', 'aria-selected': k === tab ? 'true' : 'false', class: k === tab ? 'on' : '',
+      onclick: () => { try { localStorage.setItem(TAB_KEY, k); } catch {} ctx.refresh(); } }, label)));
+  root.append(tabs);
+  // The month switcher only matters for the whole-month view.
+  const mb = document.getElementById('monthbar');
+  if (mb) mb.style.display = tab === 'checks' ? 'none' : '';
+  if (tab === 'checks') return renderChecks(root, ctx);
+  return renderMonth(root, ctx);
+}
+
+async function renderMonth(root, ctx) {
   const p = await api.get(`/paycheck/${S.month}?today=${todayLocal()}`);
   if (!p.initialized) {
     root.append(h('div', { class: 'card empty', style: { maxWidth: '620px', margin: '40px auto' } },

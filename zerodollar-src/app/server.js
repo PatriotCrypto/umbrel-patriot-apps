@@ -15,7 +15,7 @@ import { accountBalance, byId, computeBudget, initMonth, upcomingBills, debtBala
 import { parseStatement } from './lib/parsers.js';
 import * as S from './lib/statements.js';
 import { simulate } from './lib/debt.js';
-import { paycheckPlan, dueThisWeek, cleanPaychecks, autoPaychecks, splitEvenly } from './lib/paycheck.js';
+import { paycheckPlan, dueThisWeek, cleanPaychecks, autoPaychecks, splitEvenly, checkPlans, cleanSchedule, setDone } from './lib/paycheck.js';
 import { classifyInput, scanMultisig, scanXpub, lookupAddress, fetchPrice, normalizeApi } from './lib/bitcoin.js';
 import { normalizeElectrs, openElectrum, electrumLookup, scanXpubElectrum, scanMultisigElectrum } from './lib/electrum.js';
 import { netWorthNow, snapshotMonth, goalProgress, cleanAsset, cleanLiability, cleanGoal, btcValue, csvRows, ASSET_CATS, LIABILITY_CATS } from './lib/networth.js';
@@ -282,6 +282,27 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
   });
 
   /* ------------------------------------------------------ paycheck planning */
+  api.get('/paychecks', (req, res) => res.json(checkPlans(st(), isDate(req.query.today) ? req.query.today : todayStr())));
+  api.put('/paychecks/done', (req, res) => {
+    const today = isDate(req.body?.today) ? req.body.today : todayStr();
+    const list = store.update((s) => setDone(s, req.body?.check, req.body?.item, !!req.body?.done, today));
+    res.json({ done: list });
+  });
+  api.put('/paychecks/schedule', (req, res) => {
+    store.update((s) => {
+      const c = s.categories.find((x) => x.id === req.body?.catId && x.type === 'income' && !x.archived);
+      if (!c) throw bad('Pick an income item');
+      const sch = cleanSchedule(req.body?.schedule);
+      if (sch) { c.paySchedule = sch; delete c.payDays; } else delete c.paySchedule;
+      // Paychecks typed in by hand for months from now on would hide the schedule; clear them.
+      if (sch) for (const [m, r] of Object.entries(s.months)) {
+        if (m < todayStr().slice(0, 7) || !r.paychecks) continue;
+        r.paychecks = r.paychecks.filter((x) => x.catId !== c.id);
+        if (!r.paychecks.length) delete r.paychecks;
+      }
+    });
+    res.json(checkPlans(st(), todayStr()));
+  });
   api.get('/paycheck/:month', (req, res) => res.json(paycheckPlan(st(), needMonth(req.params.month), isDate(req.query.today) ? req.query.today : todayStr())));
   const monthRec = (s, m) => {
     const r = s.months[needMonth(m)];

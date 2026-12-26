@@ -304,3 +304,45 @@ a.btn{text-decoration:none;color:var(--text)}a.btn.primary{color:var(--accent-in
 .working .dot{flex:none;width:16px;height:16px;margin-top:2px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite;opacity:.7}
 .working .sub{display:block;margin-top:2px;opacity:.75;font-size:13px}
 @media (prefers-reduced-motion:reduce){.working .dot{animation:none;border-right-color:currentColor}}
+
+/* ---- This paycheck ---- */
+.ck-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin-bottom:6px;scrollbar-width:thin}
+.ck-strip button{flex:none;position:relative;display:grid;gap:2px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:9px 14px;min-width:120px;color:var(--muted);font-size:12.5px;font-weight:600}
+.ck-strip button b{color:var(--text);font-size:15px}
+.ck-strip button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.ck-flag{position:absolute;top:6px;right:8px;width:18px;height:18px;border-radius:50%;background:var(--bad);color:#fff;font-style:normal;font-size:12px;display:grid;place-items:center}
+.ck{overflow:hidden}
+.ck-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:22px 24px 14px;flex-wrap:wrap}
+.ck-head h2{font-size:26px;letter-spacing:-.02em;margin:2px 0}
+.ck-when{font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.ck-amt{font-size:34px;font-weight:700;font-family:var(--font-head);letter-spacing:-.02em}
+.ck-bar{display:flex;gap:3px;height:12px;margin:0 24px;border-radius:99px;overflow:hidden;background:var(--surface2)}
+.ck-bar i{display:block;min-width:4px}
+.k-pay{background:var(--accent)}.k-save{background:#3b82c4}.k-spend{background:var(--warn)}.k-savings{background:#8b6fd6}.k-left{background:var(--line)}
+.ck-legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 24px 6px;font-size:13px;color:var(--muted)}
+.ck-legend span{display:inline-flex;align-items:center;gap:7px}
+.ck-legend span i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.ck-legend b{color:var(--text)}
+.ck-alert{display:flex;gap:12px;margin:12px 24px 0;padding:14px 16px;border-radius:12px;background:var(--bad-soft);color:var(--bad);font-size:14px}
+.ck-alert div div{color:var(--text);margin-top:2px}
+.ck-sec{padding:16px 24px 4px}
+.ck-sec h4{display:flex;align-items:center;gap:10px;font-size:15px;margin:0 0 6px;flex-wrap:wrap}
+.ck-sec h4 small{font-weight:500;color:var(--muted);font-size:12.5px}
+.ck-num{width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:12.5px;font-weight:700}
+.ck-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}
+.ck-row input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.ck-row .nm{display:grid;gap:2px;min-width:0}
+.ck-row .nm span{color:var(--muted);font-size:13px}
+.ck-row .amt{font-weight:700;font-size:15px}
+.ck-row.done .nm b,.ck-row.done .amt{text-decoration:line-through;color:var(--muted)}
+.ck-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.ck-tags i{font-style:normal}
+.ck-tip{font-size:12.5px;margin:6px 0 8px}
+.ck-earlier{margin:14px 24px 0;padding:12px 16px 4px;border:1px dashed var(--line);border-radius:12px}
+.ck-earlier summary{cursor:pointer;padding-bottom:8px;font-size:14px}
+@media (max-width:620px){.ck-earlier{margin-left:16px;margin-right:16px}}
+.ck-left{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 24px 22px;padding:16px 18px;border-radius:12px;background:var(--surface2)}
+.ck-left div{display:grid;gap:3px}
+.ck-left span{color:var(--muted);font-size:13px}
+.ck-left.zero{background:var(--accent-soft);color:var(--good)}
+@media (max-width:620px){.ck-head,.ck-sec{padding-left:16px;padding-right:16px}.ck-bar{margin:0 16px}.ck-legend{padding:12px 16px 6px}.ck-left,.ck-alert{margin-left:16px;margin-right:16px}.ck-amt{font-size:28px}}
