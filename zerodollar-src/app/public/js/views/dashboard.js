@@ -10,7 +10,6 @@ const LABELS = {
   spending: 'Top spending', split: 'Where your income goes', bills: 'Bills coming up', budget: 'This month’s budget',
   payday: 'Next paycheck', debt: 'Debt', bitcoin: 'Bitcoin'
 };
-const WIDE_BY_DEFAULT = new Set(['cashflow']);
 const IN = 'var(--accent)';
 const OUT = '#3b82c4';
 
@@ -19,7 +18,7 @@ const share = (v) => (v == null ? '—' : `${v >= 10 || v === 0 ? Math.round(v) 
 
 /** A change chip. good=true means a rise is good news (income, giving); false means a rise is bad news (spending). */
 function change(v, { good = true, vs = 'last year' } = {}) {
-  if (v == null) return h('span', { class: 'dchg none' }, `Nothing from ${vs} to compare yet`);
+  if (v == null) return h('span', { class: 'dchg none' }, `Nothing from ${vs} yet`);
   if (v === 0) return h('span', { class: 'dchg' }, `Same as ${vs}`);
   const up = v > 0;
   const tone = v === 0 ? '' : up === good ? ' up' : ' down';
@@ -35,58 +34,56 @@ export async function render(root, ctx) {
   const monthName = (m) => new Date(m + '-01T00:00:00').toLocaleDateString(loc, { month: 'short' });
   const thisMonth = new Date(d.today + 'T00:00:00').toLocaleDateString(loc, { month: 'long' });
 
-  const W = {
+  const ofInc = (v) => (v == null ? '' : ` · ${share(v)} of income`);
+  const longDay = (dt) => new Date(dt + 'T00:00:00').toLocaleDateString(loc, { weekday: 'short', month: 'short', day: 'numeric' });
+
+  /* Number tiles: all the same size, one figure each. */
+  const T = {
+    net: () => tile(fmt(d.net.ytd), `Kept so far in ${d.year}${ofInc(d.net.margin)}`, change(d.net.change), `${thisMonth}: ${fmt(d.net.month)}`, d.net.ytd < 0),
+    giving: () => tile(fmt(d.giving.ytd), `Given in ${d.year}${ofInc(d.giving.ofIncome)}`, change(d.giving.change), `${thisMonth}: ${fmt(d.giving.month)}`),
+    savings: () => tile(fmt(d.savings.ytd), `Set aside in ${d.year}${ofInc(d.savings.ofIncome)}`, change(d.savings.change), `${d.savings.funds} fund${d.savings.funds === 1 ? '' : 's'}`),
+    budget: () => d.budget
+      ? tile(fmt(Math.max(0, d.budget.planned - d.budget.spent)), `Left of ${fmt(d.budget.planned)} to spend in ${thisMonth}`,
+        h('div', { class: 'bar' + (d.budget.spent > d.budget.planned ? ' over' : '') }, h('i', { style: { width: (d.budget.planned ? Math.min(100, (d.budget.spent / d.budget.planned) * 100) : 0) + '%' } })),
+        `Spent ${fmt(d.budget.spent)}`)
+      : tile('—', `${thisMonth} has no plan yet`, null, h('a', { class: 'dlink', href: '#/budget' }, 'Plan the month')),
+    payday: () => d.payday
+      ? tile(fmt(d.payday.amount), `${d.payday.name} · ${longDay(d.payday.date)}`, null, d.payday.short ? h('span', { class: 'neg' }, `Short by ${fmt(d.payday.short)}`) : `Left over after the plan: ${fmt(d.payday.left)}`)
+      : tile('—', 'No paychecks scheduled', null, h('a', { class: 'dlink', href: '#/paycheck' }, 'Set your paydays')),
+    debt: () => tile(fmt(d.debt.owed), d.debt.count ? `Owed across ${d.debt.count} debt${d.debt.count === 1 ? '' : 's'}` : 'No debts', null, `Paid down in ${d.year}: ${fmt(d.debt.paidYtd)}`),
+    bitcoin: () => d.bitcoin.sats
+      ? tile(`${(d.bitcoin.sats / 1e8).toLocaleString(loc, { maximumFractionDigits: 8 })} BTC`, d.bitcoin.hasPrice ? `Worth ${fmt(d.bitcoin.cents)}` : `${d.bitcoin.sats.toLocaleString(loc)} sats`, null, h('a', { class: 'dlink', href: '#/bitcoin' }, 'Open Bitcoin'))
+      : tile('—', 'No bitcoin recorded', null, h('a', { class: 'dlink', href: '#/bitcoin' }, 'Add your stack'))
+  };
+
+  /* Panels: charts and lists, two to a row. */
+  const P = {
     cashflow() {
       const c = d.cashflow;
+      const series = matchMedia('(max-width:820px)').matches ? c.series.slice(-6) : c.series;
+      const any = series.some((x) => x.in || x.out);
       return [
         h('div', { class: 'dfigs' },
           figure(`In, ${d.year} so far`, fmt(c.ytd.in)),
           figure(`Out, ${d.year} so far`, fmt(c.ytd.out)),
-          figure(`In ${thisMonth}`, fmt(c.month.in), change(c.change.inVsLastMonth, { vs: 'last month' })),
-          figure(`Out ${thisMonth}`, fmt(c.month.out), change(c.change.outVsLastMonth, { good: false, vs: 'last month' }))),
-        barChart((matchMedia('(max-width:820px)').matches ? c.series.slice(-6) : c.series).map((x) => ({ label: monthName(x.month), values: [x.in, x.out] })), { colors: [IN, OUT], short, label: 'Money in and out by month' }),
-        h('div', { class: 'dlegend' }, h('span', null, h('i', { style: { background: IN } }), 'Money in'), h('span', null, h('i', { style: { background: OUT } }), 'Money out'))
-      ];
-    },
-    net() {
-      const n = d.net;
-      return [
-        h('div', { class: 'dbig num' + (n.ytd < 0 ? ' neg' : '') }, fmt(n.ytd)),
-        h('div', { class: 'dsub' }, `Kept so far in ${d.year}`, n.margin != null ? ` · ${share(n.margin)} of what came in` : ''),
-        change(n.change),
-        h('div', { class: 'drows' },
-          row(thisMonth, fmt(n.month), n.month < 0),
-          row('Last month', fmt(n.lastMonth), n.lastMonth < 0))
+          figure(`In ${thisMonth}`, fmt(c.month.in), c.change.inVsLastMonth == null ? null : change(c.change.inVsLastMonth, { vs: 'last month' })),
+          figure(`Out ${thisMonth}`, fmt(c.month.out), c.change.outVsLastMonth == null ? null : change(c.change.outVsLastMonth, { good: false, vs: 'last month' }))),
+        any
+          ? [barChart(series.map((x) => ({ label: monthName(x.month), values: [x.in, x.out] })), { colors: [IN, OUT], short, label: 'Money in and out by month', ...(matchMedia('(max-width:820px)').matches ? {} : { width: 900, height: 230 }) }),
+            h('div', { class: 'dlegend' }, h('span', null, h('i', { style: { background: IN } }), 'Money in'), h('span', null, h('i', { style: { background: OUT } }), 'Money out'))]
+          : empty(`No transactions logged in ${d.year} yet. The chart fills in as you add them.`)
       ];
     },
     balance() {
       const b = d.balance;
+      const list = (title, total, lines, none) => h('div', { class: 'dsheet-col' },
+        h('h4', null, title, h('b', { class: 'num' }, fmt(total))),
+        lines.length ? lines.map((x) => row(x.name, fmt(x.amount))) : h('p', { class: 'muted' }, none));
       return [
-        h('div', { class: 'dbig num' + (b.net < 0 ? ' neg' : '') }, fmt(b.net)),
+        h('div', { class: 'dpanel-head' }, h('div', { class: 'dbig num' + (b.net < 0 ? ' neg' : '') }, fmt(b.net)), b.change == null ? null : change(b.change, { vs: 'a year ago' })),
         h('div', { class: 'dsub' }, 'Net worth: what you own minus what you owe'),
-        change(b.change, { vs: 'a year ago' }),
-        h('div', { class: 'dsheet' },
-          h('div', null, h('h4', null, 'Assets', h('b', { class: 'num' }, fmt(b.assets))), b.assetLines.length ? b.assetLines.map((x) => row(x.name, fmt(x.amount))) : h('p', { class: 'muted' }, 'Nothing yet')),
-          h('div', null, h('h4', null, 'Liabilities', h('b', { class: 'num' }, fmt(b.liabilities))), b.liabilityLines.length ? b.liabilityLines.map((x) => row(x.name, fmt(x.amount))) : h('p', { class: 'muted' }, 'Nothing owed'))),
+        h('div', { class: 'dsheet' }, list('Assets', b.assets, b.assetLines, 'Nothing yet'), list('Liabilities', b.liabilities, b.liabilityLines, 'Nothing owed')),
         h('a', { class: 'dlink', href: '#/networth' }, 'Open net worth')
-      ];
-    },
-    giving() {
-      const g = d.giving;
-      return [
-        h('div', { class: 'dbig num' }, fmt(g.ytd)),
-        h('div', { class: 'dsub' }, `Given in ${d.year} · ${share(g.ofIncome)} of income`),
-        change(g.change),
-        h('div', { class: 'drows' }, row(thisMonth, fmt(g.month)))
-      ];
-    },
-    savings() {
-      const s = d.savings;
-      return [
-        h('div', { class: 'dbig num' }, fmt(s.ytd)),
-        h('div', { class: 'dsub' }, `Saved in ${d.year} · ${share(s.ofIncome)} of income`),
-        change(s.change),
-        h('div', { class: 'drows' }, row('Set aside in funds', fmt(s.intoFunds)), row('Funds you keep', String(s.funds)))
       ];
     },
     spending() {
@@ -105,7 +102,7 @@ export async function render(root, ctx) {
         pieChart(d.split.map((x, i) => ({ label: x.name, value: x.amount, color: col(x, i) })), { fmt, label: 'Where your income goes' }),
         h('div', { class: 'dlist' }, d.split.slice(0, 8).map((x, i) => h('div', { class: 'drow' },
           h('span', null, h('i', { class: 'dot', style: { background: col(x, i) } }), x.name),
-          h('b', { class: 'num' }, share(x.ofIncome))))))];
+          h('b', { class: 'num' }, x.ofIncome == null ? fmt(x.amount) : share(x.ofIncome))))))];
     },
     bills() {
       if (!d.bills.items.length) return [empty('No bills due in the next two weeks.')];
@@ -113,67 +110,33 @@ export async function render(root, ctx) {
         h('span', null, x.name, h('small', { class: x.overdue ? 'late' : '' }, x.overdue ? `Was due ${shortDate(x.date)}` : shortDate(x.date))),
         h('b', { class: 'num' }, fmt(x.amount))))),
       h('div', { class: 'drows' }, row('Total', fmt(d.bills.total)))];
-    },
-    budget() {
-      const b = d.budget;
-      if (!b) return [empty(`${thisMonth} has no plan yet.`), h('a', { class: 'dlink', href: '#/budget' }, 'Plan the month')];
-      const pct = b.planned ? Math.min(100, (b.spent / b.planned) * 100) : 0;
-      return [
-        h('div', { class: 'dbig num' }, fmt(Math.max(0, b.planned - b.spent))),
-        h('div', { class: 'dsub' }, `Left of ${fmt(b.planned)} planned to spend`),
-        h('div', { class: 'bar' + (b.spent > b.planned ? ' over' : ''), style: { height: '10px', margin: '10px 0 4px' } }, h('i', { style: { width: pct + '%' } })),
-        h('div', { class: 'drows' },
-          row('Spent', fmt(b.spent)),
-          row('Income received', `${fmt(b.received)} of ${fmt(b.plannedIncome)}`),
-          b.left ? row('Not yet given a job', fmt(b.left), b.left < 0) : null)
-      ];
-    },
-    payday() {
-      const p = d.payday;
-      if (!p) return [empty('No paychecks scheduled.'), h('a', { class: 'dlink', href: '#/paycheck' }, 'Set your paydays')];
-      return [
-        h('div', { class: 'dbig num' }, fmt(p.amount)),
-        h('div', { class: 'dsub' }, `${p.name} · ${new Date(p.date + 'T00:00:00').toLocaleDateString(loc, { weekday: 'long', month: 'short', day: 'numeric' })}`),
-        h('div', { class: 'drows' },
-          row('Bills to pay', fmt(p.pay)),
-          row('Spending money', fmt(p.spend)),
-          row('Savings', fmt(p.save)),
-          p.short ? row('Short by', fmt(p.short), true) : row('Left over', fmt(p.left))),
-        h('a', { class: 'dlink', href: '#/paycheck' }, 'See the plan for this check')
-      ];
-    },
-    debt() {
-      const x = d.debt;
-      if (!x.count && !x.paidYtd) return [empty('No debts. Keep it that way.')];
-      return [
-        h('div', { class: 'dbig num' }, fmt(x.owed)),
-        h('div', { class: 'dsub' }, `Owed across ${x.count} debt${x.count === 1 ? '' : 's'}`),
-        h('div', { class: 'drows' }, row(`Paid down in ${d.year}`, fmt(x.paidYtd))),
-        h('a', { class: 'dlink', href: '#/debt' }, 'Open Debt')
-      ];
-    },
-    bitcoin() {
-      const b = d.bitcoin;
-      if (!b.sats) return [empty('No bitcoin recorded.'), h('a', { class: 'dlink', href: '#/bitcoin' }, 'Add your stack')];
-      return [
-        h('div', { class: 'dbig num' }, `${(b.sats / 1e8).toLocaleString(loc, { maximumFractionDigits: 8 })} BTC`),
-        h('div', { class: 'dsub' }, `${b.sats.toLocaleString(loc)} sats`),
-        h('div', { class: 'drows' }, row('Worth now', b.hasPrice ? fmt(b.cents) : 'No price yet')),
-        h('a', { class: 'dlink', href: '#/bitcoin' }, 'Open Bitcoin')
-      ];
     }
   };
 
-  const shown = d.layout.filter((w) => w.on && W[w.id]);
-  const grid = h('div', { class: 'dgrid' }, shown.map((w) => h('section', { class: 'card dw' + ((w.wide ?? WIDE_BY_DEFAULT.has(w.id)) ? ' wide' : ''), 'aria-label': LABELS[w.id] },
-    h('h3', null, LABELS[w.id]), ...W[w.id]())));
+  const on = d.layout.filter((w) => w.on);
+  const tiles = on.filter((w) => T[w.id]);
+  // The money in vs money out chart always leads, full width; the rest pair up two to a row.
+  const panels = on.filter((w) => P[w.id]).sort((a, b) => (b.id === 'cashflow') - (a.id === 'cashflow'));
+  const cols = tiles.length <= 4 ? Math.max(tiles.length, 1) : tiles.length === 6 ? 3 : 4;
+  const tileRow = tiles.length ? h('div', { class: 'dtiles', style: { '--cols': cols } }, tiles.map((w) =>
+    h('section', { class: 'card dtile', 'aria-label': LABELS[w.id] }, h('h3', null, LABELS[w.id]), ...T[w.id]()))) : null;
+  // Full-width: the cash-flow chart, and the last panel when it would sit alone.
+  const half = panels.filter((w) => w.id !== 'cashflow');
+  const lone = half.length % 2 === 1 ? half[half.length - 1].id : null;
+  const panelGrid = panels.length ? h('div', { class: 'dpanels' }, panels.map((w) =>
+    h('section', { class: 'card dw' + (w.id === 'cashflow' || w.id === lone ? ' full' : ''), 'aria-label': LABELS[w.id] }, h('h3', null, LABELS[w.id]), ...P[w.id]()))) : null;
 
   const head = h('div', { class: 'dhead' },
-    h('div', null,
-      h('p', { class: 'muted', style: { margin: 0 } }, `${S.meta.settings.householdName || 'Your household'}, by the numbers · ${new Date(d.today + 'T00:00:00').toLocaleDateString(loc, { month: 'long', day: 'numeric', year: 'numeric' })}`)),
+    h('p', { class: 'muted', style: { margin: 0 } }, `${S.meta.settings.householdName || 'Your household'}, by the numbers · ${new Date(d.today + 'T00:00:00').toLocaleDateString(loc, { month: 'long', day: 'numeric', year: 'numeric' })}`),
     h('button', { class: 'btn', onclick: () => customize(d.layout, ctx) }, icon('gear'), 'Customize'));
 
-  root.append(h('div', { class: 'page' }, head, shown.length ? grid : h('div', { class: 'card empty' }, h('h3', null, 'Every widget is hidden'), 'Choose Customize to bring some back.')));
+  root.append(h('div', { class: 'page' }, head, tileRow, panelGrid,
+    tiles.length || panels.length ? null : h('div', { class: 'card empty' }, h('h3', null, 'Every widget is hidden'), 'Choose Customize to bring some back.')));
+}
+
+/** A number tile: big figure, one line of context, an optional change chip, and a footer line. */
+function tile(big, sub, chip, foot, neg = false) {
+  return [h('div', { class: 'dbig num' + (neg ? ' neg' : '') }, big), h('div', { class: 'dsub' }, sub), h('div', { class: 'dgrow' }), chip || null, foot ? h('div', { class: 'dfoot' }, foot) : null];
 }
 
 function row(label, value, bad = false) {
@@ -181,19 +144,24 @@ function row(label, value, bad = false) {
 }
 const empty = (t) => h('p', { class: 'muted dempty' }, t);
 
-/** Show or hide, reorder and resize widgets. Saved to settings. */
+/** Show or hide and reorder widgets. Number tiles always sit in the top row, charts and lists below. */
 function customize(layout, ctx) {
-  const list = layout.map((w) => ({ ...w, wide: w.wide ?? WIDE_BY_DEFAULT.has(w.id) }));
-  const box = h('div', { class: 'dcust', role: 'list' });
-  const paint = () => box.replaceChildren(...list.map((w, i) => h('div', { class: 'dcrow' + (w.on ? '' : ' off'), role: 'listitem' },
-    h('label', { class: 'row grow' }, h('input', { type: 'checkbox', checked: w.on, onchange: (e) => { w.on = e.target.checked; paint(); } }), LABELS[w.id]),
-    h('button', { type: 'button', class: 'btn ghost sm', 'aria-pressed': w.wide ? 'true' : 'false', title: 'Wide widgets take two columns', onclick: () => { w.wide = !w.wide; paint(); } }, w.wide ? 'Wide' : 'Normal'),
-    h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Move ${LABELS[w.id]} up`, disabled: i === 0, onclick: () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); paint(); } }, '↑'),
-    h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Move ${LABELS[w.id]} down`, disabled: i === list.length - 1, onclick: () => { list.splice(i + 1, 0, list.splice(i, 1)[0]); paint(); } }, '↓'))));
+  const list = layout.map((w) => ({ ...w }));
+  const box = h('div', { class: 'stack', style: { gap: '14px' } });
+  const TILE = ['net', 'giving', 'savings', 'budget', 'payday', 'debt', 'bitcoin'];
+  const section = (title, ids) => {
+    const items = list.filter((w) => ids(w.id));
+    return h('div', null, h('h4', { class: 'dc-title' }, title), h('div', { class: 'dcust', role: 'list' }, items.map((w, i) => h('div', { class: 'dcrow' + (w.on ? '' : ' off'), role: 'listitem' },
+      h('label', { class: 'row grow' }, h('input', { type: 'checkbox', checked: w.on, onchange: (e) => { w.on = e.target.checked; paint(); } }), LABELS[w.id]),
+      h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Move ${LABELS[w.id]} up`, disabled: i === 0, onclick: () => move(w, items[i - 1]) }, '↑'),
+      h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Move ${LABELS[w.id]} down`, disabled: i === items.length - 1, onclick: () => move(w, items[i + 1]) }, '↓')))));
+  };
+  const move = (a, b) => { const i = list.indexOf(a), j = list.indexOf(b); [list[i], list[j]] = [list[j], list[i]]; paint(); };
+  const paint = () => box.replaceChildren(section('Numbers (top row)', (id) => TILE.includes(id)), section('Charts and lists (money in vs money out always comes first)', (id) => !TILE.includes(id)));
   paint();
   const m = modal({
     title: 'Customize dashboard',
-    body: [h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, 'Tick the widgets you want, and put the ones you check most at the top.'), box],
+    body: [h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, 'Tick what you want to see and put what you check most first.'), box],
     footer: [
       h('button', { class: 'btn ghost', style: { marginRight: 'auto' }, onclick: async () => {
         if (await guard(() => api.put('/settings', { dashboard: null }))) { await loadMeta(); m.close(); toast('Dashboard reset'); ctx.refresh(); }

@@ -15,8 +15,8 @@ function niceMax(v) {
 }
 
 /** Grouped bars. data: [{label, values:[a,b]}], colors: css colours per series. */
-export function barChart(data, { colors, short, label }) {
-  const W = 640, H = 240, L = 54, B = 26, T = 10, R = 8;
+export function barChart(data, { colors, short, label, width = 640, height = 240 }) {
+  const W = width, H = height, L = 54, B = 26, T = 10, R = 8;
   const max = niceMax(Math.max(1, ...data.flatMap((d) => d.values)));
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label });
   for (let i = 0; i <= 4; i++) {

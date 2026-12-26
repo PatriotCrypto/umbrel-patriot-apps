@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-zerodollar
 category: finance
 name: ZeroDollar
-version: "0.7.0"
+version: "0.7.1"
 tagline: Zero-based budgeting that lives on your node
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-zerodollar/icon.png
 description: >-
@@ -29,7 +29,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  New: Business Mode (turn it on in Settings) adds a Dashboard that opens first, like QuickBooks for your household: money in vs money out, net income, a balance sheet, giving and savings for the year, top spending, bills coming up and your next paycheck. Pick, order and size the widgets with Customize. Also new: real calendars for pay days and due dates, bills that repeat every week or every 2 weeks (for example $500 a month to church as $100 each Friday), each budget group shows its share of your income, and paychecks that land on the same day are shown as one combined check.
+  Business Mode dashboard tidied up: same-size number tiles across the top, the money in vs money out chart full width, and charts and lists in even rows of two. An empty year shows a short note instead of a blank chart. Customize now groups widgets into Numbers and Charts and lists.
 widgets:
   - id: left
     type: text-with-progress
