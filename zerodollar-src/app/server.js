@@ -11,7 +11,7 @@ import { defaultState, migrate, ACCOUNT_TYPES } from './lib/schema.js';
 import {
   HttpError, bad, notFound, uid, isDate, isMonth, clampStr, asCents, todayStr, monthEnd, addMonths, normPayee
 } from './lib/util.js';
-import { accountBalance, byId, computeBudget, initMonth, upcomingBills, debtBalance, partsOf } from './lib/budget.js';
+import { accountBalance, byId, computeBudget, initMonth, upcomingBills, debtBalance, partsOf, deleteMonth, monthDeletePreview } from './lib/budget.js';
 import { parseStatement } from './lib/parsers.js';
 import * as S from './lib/statements.js';
 import { simulate } from './lib/debt.js';
@@ -259,6 +259,13 @@ export function createApp({ dataDir = process.env.DATA_DIR || '/data', publicDir
       initMonth(s, month, mode);
     });
     res.json(computeBudget(st(), month));
+  });
+  api.get('/budget/:month/delete', (req, res) => res.json(monthDeletePreview(st(), needMonth(req.params.month))));
+  api.delete('/budget/:month', (req, res) => {
+    const month = needMonth(req.params.month);
+    if (req.body?.confirm !== month) throw bad('Confirm the month to delete');
+    const out = store.update((s) => deleteMonth(s, month, { transactions: !!req.body?.transactions }));
+    res.json(out);
   });
   api.put('/budget/:month/planned', (req, res) => {
     const month = needMonth(req.params.month);

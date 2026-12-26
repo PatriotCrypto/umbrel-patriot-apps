@@ -414,3 +414,4 @@ a.btn{text-decoration:none;color:var(--text)}a.btn.primary{color:var(--accent-in
 @media (max-width:1180px){.dsheet{grid-template-columns:1fr}}
 @media (max-width:1000px){.dtiles{--cols:3 !important}}
 @media (max-width:820px){.dtiles{--cols:2 !important}.dpanels{grid-template-columns:1fr}.dfigs{grid-template-columns:1fr 1fr}.dsplit{grid-template-columns:120px 1fr}.dtile{min-height:150px}.dtile .dbig{font-size:22px}}
+.linkbtn{border:0;background:none;padding:0;font:inherit;color:var(--accent);font-weight:600;text-decoration:underline;cursor:pointer}

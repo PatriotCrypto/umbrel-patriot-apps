@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: patriot-zerodollar
 category: finance
 name: ZeroDollar
-version: "0.7.1"
+version: "0.7.2"
 tagline: Zero-based budgeting that lives on your node
 icon: https://raw.githubusercontent.com/PatriotCrypto/umbrel-patriot-apps/main/patriot-zerodollar/icon.png
 description: >-
@@ -29,7 +29,7 @@ defaultPassword: ""
 submitter: PatriotCrypto
 submission: https://github.com/PatriotCrypto/umbrel-patriot-apps
 releaseNotes: >-
-  Business Mode dashboard tidied up: same-size number tiles across the top, the money in vs money out chart full width, and charts and lists in even rows of two. An empty year shows a short note instead of a blank chart. Customize now groups widgets into Numbers and Charts and lists.
+  New: delete a month. At the bottom of the Budget page, Delete removes that month's plan, and optionally every transaction dated in it, so you can start fresh. You type the month's name to confirm, and a backup download is one click away.
 widgets:
   - id: left
     type: text-with-progress

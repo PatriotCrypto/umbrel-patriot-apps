@@ -166,7 +166,8 @@ export async function render(root, ctx) {
   left.append(groupCard(b.income), ...b.groups.map(groupCard),
     h('div', { class: 'row' },
       h('button', { class: 'btn', onclick: () => addGroup(ctx) }, icon('plus'), 'Add group'),
-      h('button', { class: 'btn ghost', onclick: () => { editMode = !editMode; ctx.refresh(); } }, icon('edit'), editMode ? 'Done reordering' : 'Reorder')));
+      h('button', { class: 'btn ghost', onclick: () => { editMode = !editMode; ctx.refresh(); } }, icon('edit'), editMode ? 'Done reordering' : 'Reorder'),
+      h('button', { class: 'btn ghost', style: { marginLeft: 'auto', color: 'var(--bad)' }, onclick: () => deleteMonthDialog(ctx) }, icon('trash'), `Delete ${monthLabel(S.month, S.meta.settings.locale)}`)));
 
   // right column: this month's transactions + bills
   const newOnes = txs.transactions.filter((t) => t.type !== 'transfer' && !t.catId && !t.splits?.length);
@@ -223,7 +224,42 @@ function startCard(b, ctx, first) {
     h('div', { class: 'row', style: { justifyContent: 'center' } },
       b.previousMonth ? h('button', { class: 'btn primary', onclick: () => go('previous') }, `Copy ${monthLabel(b.previousMonth, S.meta.settings.locale)}`) : null,
       h('button', { class: b.previousMonth ? 'btn' : 'btn primary', onclick: () => go('blank') }, 'Start from scratch'),
-      h('a', { class: 'btn', href: '#/settings' }, icon('upload'), 'Import from EveryDollar')));
+      h('a', { class: 'btn', href: '#/settings' }, icon('upload'), 'Import from EveryDollar')),
+    b.monthTxCount ? h('p', { class: 'muted', style: { marginTop: '16px', fontSize: '13px' } }, `${b.monthTxCount} transaction${b.monthTxCount === 1 ? ' is' : 's are'} dated in ${m}. `,
+      h('button', { class: 'linkbtn', onclick: () => deleteMonthDialog(ctx) }, 'Delete them')) : null);
+}
+
+/** Delete the shown month's plan, and optionally its transactions. */
+async function deleteMonthDialog(ctx) {
+  const month = S.month;
+  const label = monthLabel(month, S.meta.settings.locale);
+  const p = await api.get(`/budget/${month}/delete`);
+  const withTx = h('input', { type: 'checkbox', id: 'del-tx', checked: p.transactions > 0 });
+  const typed = h('input', { placeholder: label, 'aria-label': `Type ${label} to confirm`, autocomplete: 'off' });
+  const go = h('button', { class: 'btn primary danger', disabled: true }, `Delete ${label}`);
+  typed.addEventListener('input', () => { go.disabled = typed.value.trim().toLowerCase() !== label.toLowerCase(); });
+  const m = modal({
+    title: `Delete ${label}?`,
+    body: [
+      h('p', { style: { margin: 0 } }, p.hasPlan ? `This removes ${label}’s plan: planned amounts, paycheck dates, one-month due-date changes and the month’s note. Your groups, categories, pay schedules and other months stay as they are.` : `${label} has no plan.`),
+      p.transactions ? h('label', { class: 'row', for: 'del-tx', style: { alignItems: 'flex-start', gap: '10px' } }, withTx,
+        h('span', null, h('b', null, `Also delete ${p.transactions} transaction${p.transactions === 1 ? '' : 's'} dated in ${label}`),
+          h('span', { class: 'muted', style: { display: 'block', fontSize: '13px' } },
+            `Account balances will then start from each account’s opening balance, so set those to what the bank showed when you start fresh (Settings, Accounts).${p.reconciled ? ` ${p.reconciled} of these were reconciled.` : ''}${p.statements ? ` ${p.statements} bank statement${p.statements === 1 ? '' : 's'} ending in ${label} will be removed too.` : ''}`))) : null,
+      h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, 'This can’t be undone. If you might want it back, download a backup first (Settings, Your data).'),
+      h('label', { class: 'f' }, `Type ${label} to confirm`, typed)
+    ],
+    footer: [h('a', { class: 'btn ghost', href: '/api/export', download: '', style: { marginRight: 'auto' } }, 'Download backup'), h('button', { class: 'btn', onclick: () => m.close() }, 'Cancel'), go]
+  });
+  go.onclick = async () => {
+    const r = await guard(() => api.del(`/budget/${month}`, { confirm: month, transactions: withTx.checked }));
+    if (!r) return;
+    m.close();
+    toast(`${label} deleted${r.deletedTransactions ? `, with ${r.deletedTransactions} transaction${r.deletedTransactions === 1 ? '' : 's'}` : ''}`);
+    await loadMeta();
+    ctx.refresh();
+  };
+  typed.focus();
 }
 
 function addInline(g, ctx) {

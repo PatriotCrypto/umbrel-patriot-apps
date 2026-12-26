@@ -143,6 +143,7 @@ export function computeBudget(state, month, todayDate = null) {
   return {
     month,
     initialized,
+    monthTxCount: initialized ? undefined : state.transactions.filter((t) => t.date?.slice(0, 7) === month).length,
     previousMonth: previousMonths.length ? previousMonths[previousMonths.length - 1] : null,
     note: rec?.note || '',
     income: incomeGroup,
@@ -217,4 +218,42 @@ export function ensureDebtGroup(state, name = 'Debt') {
     state.groups.push(g);
   }
   return g;
+}
+
+/** What deleting a month would remove. */
+export function monthDeletePreview(state, month) {
+  const inMonth = (d) => typeof d === 'string' && d.slice(0, 7) === month;
+  const txs = state.transactions.filter((t) => inMonth(t.date));
+  return {
+    month,
+    hasPlan: !!state.months[month],
+    transactions: txs.length,
+    reconciled: txs.filter((t) => t.reconciled).length,
+    statements: state.statements.filter((s) => inMonth(s.endDate)).length
+  };
+}
+
+/**
+ * Delete a month: its plan (planned amounts, paycheck dates, one-month due dates, notes) and the paycheck
+ * tick-offs dated in it. With transactions=true, also every transaction dated in the month and the bank
+ * statements that end in it. Account balances then start from each account's opening balance.
+ */
+export function deleteMonth(state, month, { transactions = false } = {}) {
+  const before = monthDeletePreview(state, month);
+  const inMonth = (d) => typeof d === 'string' && d.slice(0, 7) === month;
+  delete state.months[month];
+  if (state.checkDone) for (const k of Object.keys(state.checkDone)) if (inMonth(k.split('|')[1])) delete state.checkDone[k];
+  if (transactions) {
+    const gone = new Set(state.transactions.filter((t) => inMonth(t.date)).map((t) => t.id));
+    state.transactions = state.transactions.filter((t) => !gone.has(t.id));
+    state.statements = state.statements.filter((s) => !inMonth(s.endDate));
+    for (const stm of state.statements) {
+      for (const r of stm.rows || []) {
+        if (!r.txId || !gone.has(r.txId)) continue;
+        r.txId = null;
+        if (!stm.finalizedAt) { r.status = 'new'; r.auto = false; }
+      }
+    }
+  }
+  return { ...before, deletedTransactions: transactions ? before.transactions : 0, deletedStatements: transactions ? before.statements : 0 };
 }
